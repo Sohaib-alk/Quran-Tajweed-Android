@@ -1,0 +1,9 @@
+Quran Tajweed is a 100% offline, open-source Android application for reading the Noble Quran with authentic King Fahad Complex Madinah Mushaf calligraphy (all 604 page fonts included) and accurate color-coded Tajweed layers.
+
+Features:
+- Color-Coded Tajweed & Standard Mode: Highlights the 7 standard Tajweed rules with a built-in interactive color guide, or switch to a clean monochrome Mushaf.
+- Fluid 120fps Continuous Reading: Smooth vertical scrolling with automatic reading-position saving, instant resume card, and focal-centered orientation lock when rotating between portrait and landscape.
+- 4 Eye-Comfort Themes: Pure OLED Black, Dark Slate, Warm Sepia Paper, and Daylight White.
+- Full Bilingual Interface (Arabic & English): Automatically follows your device language (RTL for Arabic, LTR for English) with manual language switching in Settings.
+- Smart Reader Tools: Variable-speed auto-scroll, customizable font size with live preview, bookmarks, Friday Surah Al-Kahf reminder, quick Surah/Ayah jump, and fast search by Surah name (Arabic/English), page number, or verse key (e.g., 2:255).
+- 100% Privacy-Friendly & Offline: Zero ads, zero tracking, zero internet permissions required for reading.

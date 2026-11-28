@@ -1,0 +1,5 @@
+- Full English & Arabic UI localization (RTL/LTR) with automatic system language detection
+- Redesigned Settings dialog with clean grouped sections
+- Focal-centered orientation lock when rotating between portrait and landscape
+- R8-shrunk release APK (~70.5 MB)
+- Added developer support link (buymeacoffee.com/hxh3mk)
