@@ -20,3 +20,8 @@ captures/
 .cxx/
 .DS_Store
 Thumbs.db
+
+# Signing keys (keep private)
+*.jks
+*.keystore
+keystore.properties
