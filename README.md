@@ -10,6 +10,14 @@
 
 ---
 
+## Screenshots / لقطات الشاشة
+
+| القراءة بالتجويد الملون / Tajweed Reader | قائمة السور / Surahs Home | العلامات المرجعية / Bookmarks | الإعدادات / Settings |
+| :---: | :---: | :---: | :---: |
+| <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpeg" width="200" alt="Tajweed Reader" /> | <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpeg" width="200" alt="Surahs Home" /> | <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpeg" width="200" alt="Bookmarks" /> | <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpeg" width="200" alt="Settings" /> |
+
+---
+
 ## العربية
 
 تطبيق أندرويد مفتوح المصدر لقراءة القرآن الكريم برسم المصحف الشريف (خطوط مجمع الملك فهد للطباعة - 604 صفحة) مع تلوين أحكام التجويد السبعة بدقة عالية، ويعمل **بالكامل بدون إنترنت**.
