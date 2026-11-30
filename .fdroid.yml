@@ -2,15 +2,15 @@ Categories:
   - Reading
   - Religion
 License: MIT
-AuthorName: Sohaib-alk
-SourceCode: https://github.com/Sohaib-alk/Quran-Tajweed-Android
-IssueTracker: https://github.com/Sohaib-alk/Quran-Tajweed-Android/issues
+AuthorName: ksa402
+SourceCode: https://github.com/ksa402/Quran-Tajweed-Android
+IssueTracker: https://github.com/ksa402/Quran-Tajweed-Android/issues
 Donate: https://buymeacoffee.com/hxh3mk
 Name: Quran Tajweed
 AutoName: Quran Tajweed
 
 RepoType: git
-Repo: https://github.com/Sohaib-alk/Quran-Tajweed-Android.git
+Repo: https://github.com/ksa402/Quran-Tajweed-Android.git
 
 Builds:
   - versionName: '2.0.0'
