@@ -2596,7 +2596,7 @@ fun SettingsDialog(
                                     .border(1.dp, GoldAccent.copy(alpha = 0.35f), sectionCardShape)
                                     .clickable {
                                         try {
-                                            uriHandler.openUri("https://buymeacoffee.com/hxh3mk")
+                                            uriHandler.openUri("https://buymeacoffee.com/ksa402")
                                         } catch (_: Exception) {
                                         }
                                     }

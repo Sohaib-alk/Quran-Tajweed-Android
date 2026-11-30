@@ -81,4 +81,4 @@ The [MIT License](./LICENSE) covers the application source code. The Quran fonts
 ## Support / الدعم
 
 If you find this project helpful, you can support its development here:
-- **Buy Me a Coffee:** https://buymeacoffee.com/hxh3mk
+- **Buy Me a Coffee:** https://buymeacoffee.com/ksa402
