@@ -31,10 +31,12 @@
 - **إبقاء الشاشة مضاءة:** تبقى الشاشة مضاءة تلقائياً أثناء التلاوة.
 
 ### التحميل والتثبيت
-يمكنك تحميل ملف التطبيق مباشرة من هذا المستودع أو من صفحة الإصدارات (**Releases**) أو إضافته في متاجر التطبيقات مفتوحة المصدر (مثل Obtainium / Neo Store / Orion):
-- الملف: **[Quran-Tajweed.apk](./Quran-Tajweed.apk)** (الإصدار `2.0.0` • مضغوط ومحسن بـ R8)
+يمكنك تحميل ملف التطبيق من صفحة [الإصدارات (**Releases**)](../../releases/latest) أو إضافته في متاجر التطبيقات مفتوحة المصدر (مثل Obtainium / Neo Store / Orion):
+- الملف: **[Quran-Tajweed.apk](../../releases/latest/download/Quran-Tajweed.apk)** (الإصدار `2.0.0` • مضغوط ومحسن بـ R8)
 
 ### البناء من المصدر
+يتطلب JDK 17 أو أحدث وAndroid SDK 35. بدون ملف `keystore.properties` ينتج البناء ملف APK غير موقّع.
+
 ```bash
 cd android-app
 ./gradlew assembleRelease
@@ -56,13 +58,23 @@ An open-source, **100% offline** Android application (**Quran Tajweed**) for rea
 
 ### Download & Install
 Download the APK directly from the **Releases** tab or add this repository URL to **Obtainium / Neo Store / Orion**:
-- APK: **[Quran-Tajweed.apk](./Quran-Tajweed.apk)** (`v2.0.0` • R8-shrunk release build)
+- APK: **[Quran-Tajweed.apk](../../releases/latest/download/Quran-Tajweed.apk)** (`v2.0.0` • R8-shrunk release build)
 
 ### Build from Source
+Requires JDK 17 or newer and Android SDK 35. Without a `keystore.properties` file the release APK is unsigned.
+
 ```bash
 cd android-app
 ./gradlew assembleRelease
 ```
+
+---
+
+## License / الرخصة
+
+The [MIT License](./LICENSE) covers the application source code. The Quran fonts (King Fahd Quran Printing Complex) and the Quran text and Tajweed data belong to their respective owners and remain subject to their terms.
+
+رخصة [MIT](./LICENSE) تشمل الكود المصدري للتطبيق. أما خطوط المصحف (مجمع الملك فهد لطباعة المصحف الشريف) ونص القرآن وبيانات التجويد فحقوقها لأصحابها وتخضع لشروطهم.
 
 ---
 
