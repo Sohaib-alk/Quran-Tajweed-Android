@@ -506,6 +506,13 @@ class TilawaRecitationEngine(private val appContext: Context) {
 
     private inner class JsBridge {
         @JavascriptInterface
+        fun loadReferenceJson(): String {
+            return GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }
+
+        @JavascriptInterface
         fun onHostReady() {
             hostReady = true
             mainHandler.post {
