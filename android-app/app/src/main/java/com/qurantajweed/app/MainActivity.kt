@@ -93,6 +93,9 @@ class MainActivity : ComponentActivity() {
 
         repo = QuranRepository(applicationContext)
         tilawaEngine = TilawaRecitationEngine(applicationContext)
+        (findViewById<android.view.ViewGroup>(android.R.id.content))?.let { rootContainer ->
+            tilawaEngine.attachHostContainer(rootContainer)
+        }
 
         // Listen for WindowInsets / DisplayCutout changes
         window.decorView.setOnApplyWindowInsetsListener { v, insets ->

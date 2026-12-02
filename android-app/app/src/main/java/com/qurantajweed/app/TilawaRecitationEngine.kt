@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -106,9 +108,20 @@ class TilawaRecitationEngine(private val appContext: Context) {
     private val ortLock = Any()
 
     private var webView: WebView? = null
+    private var hostContainer: ViewGroup? = null
     @Volatile
     private var hostReady = false
     private var pendingStartAction: (() -> Unit)? = null
+
+    fun attachHostContainer(container: ViewGroup) {
+        hostContainer = container
+        mainHandler.post {
+            val wv = webView
+            if (wv != null && wv.parent == null) {
+                container.addView(wv, ViewGroup.LayoutParams(1, 1))
+            }
+        }
+    }
 
     fun getModelFile(): File {
         val dir = File(appContext.filesDir, "tilawa")
@@ -251,6 +264,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
                 isInitializing = true,
                 isListening = false,
                 trackingState = "acquiring",
+                activeWord = null,
                 engineError = null,
                 latestAlert = null
             )
@@ -262,9 +276,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
                 mainHandler.post {
                     ensureWebViewAndRun {
                         val js = "window.TilawaHost.startSurah($surahId, $fromAyah, $toAyah, true)"
-                        webView?.evaluateJavascript(js) {
-                            startAudioCapture()
-                        }
+                        webView?.evaluateJavascript(js, null)
                     }
                 }
             } catch (e: Exception) {
@@ -338,7 +350,11 @@ class TilawaRecitationEngine(private val appContext: Context) {
         pendingStartAction = action
         if (webView != null) return
 
-        val wv = WebView(appContext)
+        val wv = WebView(hostContainer?.context ?: appContext)
+        wv.alpha = 0f
+        wv.isFocusable = false
+        wv.isFocusableInTouchMode = false
+        wv.setWillNotDraw(true)
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
         wv.settings.allowFileAccess = false
@@ -361,24 +377,34 @@ class TilawaRecitationEngine(private val appContext: Context) {
                 val url = request?.url?.toString() ?: return null
                 if (!url.startsWith("$HOST_ORIGIN/tilawa/")) return null
                 val path = url.removePrefix("$HOST_ORIGIN/tilawa/")
+                val headers = mapOf("Access-Control-Allow-Origin" to "*")
                 return try {
                     when (path) {
                         "host.html" -> WebResourceResponse(
                             "text/html",
                             "utf-8",
+                            200,
+                            "OK",
+                            headers,
                             appContext.assets.open("tilawa/host.html")
                         )
                         "tilawa-engine.js" -> WebResourceResponse(
                             "application/javascript",
                             "utf-8",
+                            200,
+                            "OK",
+                            headers,
                             appContext.assets.open("tilawa/tilawa-engine.js")
                         )
                         "ref-v3.json" -> WebResourceResponse(
                             "application/json",
                             "utf-8",
+                            200,
+                            "OK",
+                            headers,
                             GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
                         )
-                        else -> WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                        else -> WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, ByteArrayInputStream(ByteArray(0)))
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Asset load error for $path", e)
@@ -387,6 +413,11 @@ class TilawaRecitationEngine(private val appContext: Context) {
             }
         }
         webView = wv
+        hostContainer?.let { container ->
+            if (wv.parent == null) {
+                container.addView(wv, ViewGroup.LayoutParams(1, 1))
+            }
+        }
         wv.loadUrl("$HOST_ORIGIN/tilawa/host.html")
     }
 
@@ -485,10 +516,19 @@ class TilawaRecitationEngine(private val appContext: Context) {
         }
 
         @JavascriptInterface
+        fun onSessionReady() {
+            mainHandler.post {
+                if (_state.value.isInitializing || !_state.value.isListening) {
+                    startAudioCapture()
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun onHostError(message: String) {
             Log.e(TAG, "Tilawa host error: $message")
             _state.update {
-                it.copy(isInitializing = false, engineError = message)
+                it.copy(isInitializing = false, isListening = false, engineError = message)
             }
         }
 
@@ -512,7 +552,10 @@ class TilawaRecitationEngine(private val appContext: Context) {
                     val dimsArr = tObj.getJSONArray("dims")
                     val dims = LongArray(dimsArr.length()) { idx -> dimsArr.getLong(idx) }
                     val rawBytes = Base64.decode(tObj.getString("b64"), Base64.DEFAULT)
-                    val bb = ByteBuffer.wrap(rawBytes).order(ByteOrder.LITTLE_ENDIAN)
+                    // ONNX Runtime Android requires a DIRECT ByteBuffer in native/little-endian order
+                    val bb = ByteBuffer.allocateDirect(rawBytes.size).order(ByteOrder.LITTLE_ENDIAN)
+                    bb.put(rawBytes)
+                    bb.rewind()
 
                     val tensor = if (type == "int64") {
                         OnnxTensor.createTensor(env, bb.asLongBuffer(), dims)
@@ -528,7 +571,8 @@ class TilawaRecitationEngine(private val appContext: Context) {
                     val outTensor = entry.value as? OnnxTensor ?: continue
                     val info = outTensor.info
                     val isInt64 = info.type.name.contains("INT64", ignoreCase = true)
-                    val bb = outTensor.byteBuffer
+                    val bb = outTensor.byteBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                    bb.rewind()
                     val bytes = ByteArray(bb.remaining())
                     bb.get(bytes)
 
@@ -572,6 +616,16 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                     ayah = wordObj.optInt("ayah", 0),
                                     word = wordObj.optInt("word", 0),
                                     confidence = top.optDouble("confidence", 0.0).toFloat()
+                                )
+                            }
+                        } else if (trState == "locked") {
+                            val expObj = ev.optJSONObject("expected")
+                            if (expObj != null) {
+                                pos = TilawaWordPosition(
+                                    surah = expObj.optInt("surah", 0),
+                                    ayah = expObj.optInt("ayah", 0),
+                                    word = expObj.optInt("word", 0),
+                                    confidence = 1f
                                 )
                             }
                         }

@@ -388,14 +388,14 @@ fun TajweedCenteredLineRow(
                     }
                     nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
                 } else if (activeVoiceWordKey == wk) {
-                    highlightRect.set(tLeft - 6f, 6f, tRight + 6f, size.height - 6f)
+                    highlightRect.set(tLeft - 8f, 4f, tRight + 8f, size.height - 4f)
                     highlightPaint.style = Paint.Style.FILL
-                    highlightPaint.color = android.graphics.Color.argb(if (isDarkTheme) 64 else 52, 16, 185, 129)
-                    nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
+                    highlightPaint.color = android.graphics.Color.argb(if (isDarkTheme) 96 else 72, 16, 185, 129)
+                    nativeCanvas.drawRoundRect(highlightRect, 16f, 16f, highlightPaint)
                     highlightPaint.style = Paint.Style.STROKE
-                    highlightPaint.strokeWidth = 2.5f
-                    highlightPaint.color = android.graphics.Color.argb(200, 16, 185, 129)
-                    nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
+                    highlightPaint.strokeWidth = 3f
+                    highlightPaint.color = android.graphics.Color.argb(235, 16, 185, 129)
+                    nativeCanvas.drawRoundRect(highlightRect, 16f, 16f, highlightPaint)
                 }
             }
 

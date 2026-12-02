@@ -1095,11 +1095,12 @@ fun ContinuousReaderScreen(
                     lastVoiceScrolledLine = targetLineIdx
                     currentReadingVerseNumber = pos.ayah
                     onSaveReadingPosition(surahId, pos.ayah)
-                    val topOffsetLines = (halfScreenLines * 0.72f).toInt().coerceAtLeast(1)
-                    val scrollLineIdx = (targetLineIdx - topOffsetLines).coerceAtLeast(0)
-                    val targetItemIdx = if (targetLineIdx <= topOffsetLines) 0 else headerItemsCount + scrollLineIdx
+                    val desiredTopOffsetPx = -(containerHeightPx * 0.28f).toInt()
                     try {
-                        listState.animateScrollToItem(targetItemIdx)
+                        listState.animateScrollToItem(
+                            index = headerItemsCount + targetLineIdx,
+                            scrollOffset = desiredTopOffsetPx
+                        )
                     } catch (_: Exception) {
                         // Ignore interruption if user manually scrolled
                     }
@@ -1586,14 +1587,16 @@ fun ContinuousReaderScreen(
                                                         if (ok) {
                                                             onRequestMicPermission {
                                                                 val maxAyah = verses.lastOrNull()?.verseNumber ?: surah.versesCount
-                                                                tilawaEngine.startListening(surahId, currentReadingVerseNumber.coerceIn(1, maxAyah), maxAyah)
+                                                                val startAyah = (currentReadingVerseNumber - 1).coerceIn(1, maxAyah)
+                                                                tilawaEngine.startListening(surahId, startAyah, maxAyah)
                                                             }
                                                         }
                                                     }
                                                 } else {
                                                     onRequestMicPermission {
                                                         val maxAyah = verses.lastOrNull()?.verseNumber ?: surah.versesCount
-                                                        tilawaEngine.startListening(surahId, currentReadingVerseNumber.coerceIn(1, maxAyah), maxAyah)
+                                                        val startAyah = (currentReadingVerseNumber - 1).coerceIn(1, maxAyah)
+                                                        tilawaEngine.startListening(surahId, startAyah, maxAyah)
                                                     }
                                                 }
                                             }
@@ -1855,8 +1858,8 @@ fun ContinuousReaderScreen(
 
 
 
-            // Floating Live Voice Status & Mistake Alert Banner (visible while listening or downloading)
-            val showVoiceOverlay = voiceFollowEnabled && (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel || (voiceMistakesEnabled && tilawaState.latestAlert != null))
+            // Floating Live Voice Status & Mistake Alert Banner (visible while listening, downloading, or on error)
+            val showVoiceOverlay = voiceFollowEnabled && (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel || tilawaState.engineError != null || (voiceMistakesEnabled && tilawaState.latestAlert != null))
             AnimatedVisibility(
                 visible = showVoiceOverlay,
                 enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
@@ -1874,13 +1877,21 @@ fun ContinuousReaderScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Compact Live Listening Pill
-                    if (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel) {
-                        val activeAyah = tilawaState.activeWord?.takeIf { it.surah == surahId }?.ayah
+                    // Compact Live Listening Pill (shows current tracked Ayah + Word, or error)
+                    if (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel || tilawaState.engineError != null) {
+                        val activePos = tilawaState.activeWord?.takeIf { it.surah == surahId }
+                        val activeWordText = if (activePos != null) {
+                            val v = verses.find { it.verseNumber == activePos.ayah }
+                            val uw = v?.uthmaniText?.trim()?.split(Regex("\\s+")) ?: emptyList()
+                            uw.getOrNull((activePos.word - 1).coerceAtLeast(0)) ?: ""
+                        } else ""
+                        val hasErr = tilawaState.engineError != null && !tilawaState.isListening
+                        val borderCol = if (hasErr) Color(0xFFEF4444).copy(alpha = 0.7f) else EmeraldAccent.copy(alpha = 0.55f)
+
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = CardSurface.copy(alpha = 0.94f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
+                            color = CardSurface.copy(alpha = 0.95f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, borderCol),
                             shadowElevation = 6.dp
                         ) {
                             Row(
@@ -1890,20 +1901,30 @@ fun ContinuousReaderScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size((8f + tilawaState.micLevel * 4f).dp)
+                                        .size((8f + tilawaState.micLevel * 5f).dp)
                                         .clip(CircleShape)
-                                        .background(if (tilawaState.isListening) EmeraldAccent else GoldAccent)
+                                        .background(
+                                            when {
+                                                hasErr -> Color(0xFFEF4444)
+                                                tilawaState.isListening -> EmeraldAccent
+                                                else -> GoldAccent
+                                            }
+                                        )
                                 )
                                 Text(
                                     text = when {
+                                        hasErr -> tilawaState.engineError ?: ""
                                         tilawaState.isDownloadingModel -> strings.voiceModelDownloading((tilawaState.downloadProgress * 100).toInt())
                                         tilawaState.isInitializing -> strings.voiceInitializing
-                                        activeAyah != null -> strings.voiceTrackingAyah(activeAyah)
+                                        activePos != null && activeWordText.isNotEmpty() -> "${strings.voiceTrackingAyah(activePos.ayah)} • $activeWordText"
+                                        activePos != null -> strings.voiceTrackingAyah(activePos.ayah)
                                         else -> strings.voiceListening
                                     },
-                                    color = PureWhite,
+                                    color = if (hasErr) Color(0xFFF87171) else PureWhite,
                                     fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "⏹",
