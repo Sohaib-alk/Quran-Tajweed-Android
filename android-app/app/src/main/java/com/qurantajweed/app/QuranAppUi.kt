@@ -948,6 +948,7 @@ fun ContinuousReaderScreen(
     tilawaEngine: TilawaRecitationEngine,
     voiceFollowEnabled: Boolean,
     voiceMistakesEnabled: Boolean,
+    voiceHighlightOpacity: Float,
     onRequestMicPermission: (onGranted: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
@@ -1074,12 +1075,49 @@ fun ContinuousReaderScreen(
             var lastTrackedOrientation by remember(surahId) { mutableIntStateOf(configuration.orientation) }
             var lastTrackedFontSize by remember(surahId) { mutableFloatStateOf(fontSizeSp) }
 
-            // Voice-driven scrolling: smoothly advance the Mushaf ONLY as the reciter's voice progresses!
+            // Voice-driven scrolling + fast jumped-ayah/word skip detection
             var lastVoiceScrolledLine by remember(surahId) { mutableIntStateOf(-1) }
-            LaunchedEffect(tilawaState.activeWord, tilawaState.isListening, voiceFollowEnabled, centeredLines) {
+            var lastLockedPos by remember(surahId) { mutableStateOf<TilawaWordPosition?>(null) }
+            val jumpedSkippedWords = remember(surahId) { mutableStateMapOf<String, String>() }
+
+            // Reset jump-skip marks when listening restarts or mistakes are cleared
+            LaunchedEffect(tilawaState.isListening, tilawaState.mistakes.isEmpty()) {
+                if (!tilawaState.isListening) {
+                    lastLockedPos = null
+                }
+                if (tilawaState.mistakes.isEmpty() && !tilawaState.isListening) {
+                    jumpedSkippedWords.clear()
+                }
+            }
+
+            LaunchedEffect(tilawaState.activeWord, tilawaState.isListening, tilawaState.trackingState, voiceFollowEnabled, voiceMistakesEnabled, centeredLines) {
                 if (!voiceFollowEnabled || !tilawaState.isListening) return@LaunchedEffect
                 val pos = tilawaState.activeWord ?: return@LaunchedEffect
                 if (pos.surah != surahId || centeredLines.isEmpty()) return@LaunchedEffect
+
+                // Detect skipped words or entire skipped ayahs immediately when locked position jumps forward
+                if (voiceMistakesEnabled && tilawaState.trackingState == "locked") {
+                    val prev = lastLockedPos
+                    // If reciter goes back and recites a previously skipped word, clear its yellow highlight
+                    jumpedSkippedWords.remove(pos.wordKey)
+                    if (prev != null && prev.surah == surahId) {
+                        val jumpedAyahs = pos.ayah > prev.ayah + 1
+                        val skippedEndOfPrevAyah = pos.ayah == prev.ayah + 1 &&
+                            (verses.find { it.verseNumber == prev.ayah }?.words?.size ?: 0) - prev.word >= 2
+                        val jumpedWordsSameAyah = pos.ayah == prev.ayah && pos.word > prev.word + 2
+                        if (jumpedAyahs || skippedEndOfPrevAyah || jumpedWordsSameAyah) {
+                            for (v in verses) {
+                                if (v.verseNumber < prev.ayah || v.verseNumber > pos.ayah) continue
+                                val wStart = if (v.verseNumber == prev.ayah) prev.word + 1 else 1
+                                val wEnd = if (v.verseNumber == pos.ayah) pos.word - 1 else v.words.size
+                                for (wIdx in wStart..wEnd) {
+                                    jumpedSkippedWords["$surahId:${v.verseNumber}:$wIdx"] = "skipped_passage"
+                                }
+                            }
+                        }
+                    }
+                    lastLockedPos = pos
+                }
 
                 val targetLineIdx = centeredLines.indexOfFirst { line ->
                     line.tokens.any { t ->
@@ -1303,9 +1341,27 @@ fun ContinuousReaderScreen(
                 val activeVoiceKey = if (voiceFollowEnabled && tilawaState.isListening) {
                     tilawaState.activeWord?.wordKey
                 } else null
-                val mistakeWordMap = if (voiceFollowEnabled && voiceMistakesEnabled && tilawaState.mistakes.isNotEmpty()) {
-                    tilawaState.mistakes.filter { it.surah == surahId }.associate { it.wordKey to it.errorClass }
-                } else emptyMap()
+                val mistakeWordMap = if (!voiceFollowEnabled || !voiceMistakesEnabled) {
+                    emptyMap()
+                } else {
+                    val map = HashMap<String, String>(jumpedSkippedWords)
+                    for (m in tilawaState.mistakes) {
+                        if (m.surah != surahId) continue
+                        if (m.errorClass == "skipped_passage" && (m.endAyah > m.ayah || m.endWord > m.word)) {
+                            for (v in verses) {
+                                if (v.verseNumber < m.ayah || v.verseNumber > m.endAyah) continue
+                                val wStart = if (v.verseNumber == m.ayah) m.word else 1
+                                val wEnd = if (v.verseNumber == m.endAyah) m.endWord.coerceAtMost(v.words.size) else v.words.size
+                                for (wIdx in wStart..wEnd) {
+                                    map["$surahId:${v.verseNumber}:$wIdx"] = "skipped_passage"
+                                }
+                            }
+                        } else {
+                            map[m.wordKey] = m.errorClass
+                        }
+                    }
+                    map
+                }
 
                 items(
                     items = centeredLines,
@@ -1333,7 +1389,8 @@ fun ContinuousReaderScreen(
                         isDarkTheme = LocalThemeColors.current.isDark,
                         isTajweedEnabled = LocalTajweedEnabled.current,
                         activeVoiceWordKey = activeVoiceKey,
-                        mistakeWordKeys = mistakeWordMap
+                        mistakeWordKeys = mistakeWordMap,
+                        voiceHighlightOpacity = voiceHighlightOpacity
                     )
                 }
 
@@ -1620,7 +1677,7 @@ fun ContinuousReaderScreen(
 
                                 // Status or Mistakes count badge on the opposite side
                                 val activeAyah = tilawaState.activeWord?.takeIf { it.surah == surahId }?.ayah
-                                val surahMistakeCount = tilawaState.mistakes.count { it.surah == surahId }
+                                val surahMistakeCount = tilawaState.mistakes.count { it.surah == surahId } + jumpedSkippedWords.size
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1631,7 +1688,10 @@ fun ContinuousReaderScreen(
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .background(Color(0xFFEF4444).copy(alpha = 0.16f))
                                                 .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f), RoundedCornerShape(999.dp))
-                                                .clickable { tilawaEngine.clearMistakes() }
+                                                .clickable {
+                                                    tilawaEngine.clearMistakes()
+                                                    jumpedSkippedWords.clear()
+                                                }
                                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -2259,6 +2319,8 @@ fun SettingsDialog(
     onVoiceFollowEnabledChange: (Boolean) -> Unit,
     voiceMistakesEnabled: Boolean,
     onVoiceMistakesEnabledChange: (Boolean) -> Unit,
+    voiceHighlightOpacity: Float,
+    onVoiceHighlightOpacityChange: (Float) -> Unit,
     tilawaEngine: TilawaRecitationEngine,
     repo: QuranRepository,
     onDismiss: () -> Unit
@@ -3037,6 +3099,79 @@ fun SettingsDialog(
                                             checkedTrackColor = EmeraldAccent
                                         )
                                     )
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+
+                                // 4. Highlight Opacity Slider + Live Color Preview (Green / Yellow / Red)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val pct = (voiceHighlightOpacity * 100f).toInt().coerceIn(15, 100)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = strings.voiceHighlightOpacityTitle,
+                                            color = PureWhite,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${strings.formatNumber(pct)}%",
+                                            color = EmeraldAccent,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Slider(
+                                            value = voiceHighlightOpacity,
+                                            onValueChange = { onVoiceHighlightOpacityChange(it.coerceIn(0.15f, 1.0f)) },
+                                            valueRange = 0.15f..1.0f,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = EmeraldAccent,
+                                                activeTrackColor = EmeraldAccent,
+                                                inactiveTrackColor = PillBorder
+                                            )
+                                        )
+                                    }
+
+                                    // Live opacity preview chips for Green (Reading), Yellow (Skipped), Red (Mistake)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val fillA = (0.82f * voiceHighlightOpacity).coerceIn(0.10f, 0.92f)
+                                        val borderA = (voiceHighlightOpacity + 0.25f).coerceIn(0.25f, 1.0f)
+                                        val legendItems = listOf(
+                                            Triple(strings.voiceLegendTrack, Color(0xFF10B981), fillA),
+                                            Triple(strings.voiceLegendSkip, Color(0xFFFACC15), fillA),
+                                            Triple(strings.voiceLegendWrong, Color(0xFFEF4444), fillA)
+                                        )
+                                        legendItems.forEach { (lbl, baseCol, alphaVal) ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(baseCol.copy(alpha = alphaVal))
+                                                    .border(1.2.dp, baseCol.copy(alpha = borderA), RoundedCornerShape(10.dp))
+                                                    .padding(vertical = 6.dp, horizontal = 6.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = lbl,
+                                                    color = PureWhite,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 

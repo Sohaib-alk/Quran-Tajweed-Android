@@ -130,7 +130,11 @@ data class AppStrings(
     val voiceDownloadFirstToast: String,
     val voiceMistakeLabel: (String) -> String,
     val voiceMistakesCount: (Int) -> String,
-    val voiceClearMistakes: String
+    val voiceClearMistakes: String,
+    val voiceHighlightOpacityTitle: String,
+    val voiceLegendTrack: String,
+    val voiceLegendSkip: String,
+    val voiceLegendWrong: String
 ) {
     fun formatNumber(num: Int): String =
         if (isArabic) QuranRepository.toArabicDigits(num) else num.toString()
@@ -328,7 +332,11 @@ val ArabicStrings = AppStrings(
         }
     },
     voiceMistakesCount = { n -> "تنبيهات: ${QuranRepository.toArabicDigits(n)}" },
-    voiceClearMistakes = "مسح"
+    voiceClearMistakes = "مسح",
+    voiceHighlightOpacityTitle = "شفافية التظليل (المتتبع والأخطاء)",
+    voiceLegendTrack = "موضع القراءة",
+    voiceLegendSkip = "تجاوز",
+    voiceLegendWrong = "خطأ"
 )
 
 val EnglishStrings = AppStrings(
@@ -498,7 +506,11 @@ val EnglishStrings = AppStrings(
         }
     },
     voiceMistakesCount = { n -> "Alerts: $n" },
-    voiceClearMistakes = "Clear"
+    voiceClearMistakes = "Clear",
+    voiceHighlightOpacityTitle = "Highlight Opacity (Tracker & Alerts)",
+    voiceLegendTrack = "Reading",
+    voiceLegendSkip = "Skipped",
+    voiceLegendWrong = "Mistake"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { ArabicStrings }

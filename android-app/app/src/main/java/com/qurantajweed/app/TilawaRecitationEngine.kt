@@ -66,9 +66,12 @@ data class TilawaMistake(
     val ayah: Int,
     val word: Int,
     val endAyah: Int = ayah,
+    val endWord: Int = word,
+    val isConfirmed: Boolean = true,
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val wordKey: String get() = "$surah:$ayah:$word"
+    val isSkip: Boolean get() = errorClass == "omitted_word" || errorClass == "skipped_passage"
 }
 
 data class TilawaUiState(
@@ -96,7 +99,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
         const val FULL_MODEL_SHA256 = "755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a"
         private const val HOST_ORIGIN = "https://appassets.androidplatform.net"
         private const val SAMPLE_RATE = 16000
-        private const val CHUNK_SAMPLES = 5120 // 320 ms at 16 kHz
+        private const val CHUNK_SAMPLES = 2560 // 160 ms at 16 kHz for faster real-time tracking & mistake detection
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -738,20 +741,22 @@ class TilawaRecitationEngine(private val appContext: Context) {
                         val errorClass = ev.optString("errorClass", "wrong_word")
                         if (id.isBlank()) return
 
-                        if (stateStr == "resolved") {
+                        if (stateStr == "resolved" || stateStr == "uncertain") {
                             _state.update { current ->
                                 current.copy(
                                     mistakes = current.mistakes.filterNot { it.id == id },
                                     latestAlert = if (current.latestAlert?.id == id) null else current.latestAlert
                                 )
                             }
-                        } else if (stateStr == "confirmed") {
+                        } else if (stateStr == "suspected" || stateStr == "confirmed") {
                             val loc = ev.optJSONObject("location")
                             val ref = loc?.optJSONObject("from") ?: loc
+                            val toObj = loc?.optJSONObject("to")
                             val surah = ref?.optInt("surah", 0) ?: 0
                             val ayah = ref?.optInt("ayah", 0) ?: 0
                             val word = ref?.optInt("word", 1) ?: 1
-                            val endAyah = loc?.optJSONObject("to")?.optInt("ayah", ayah) ?: ayah
+                            val endAyah = toObj?.optInt("ayah", ayah) ?: ayah
+                            val endWord = toObj?.optInt("word", word) ?: word
 
                             if (surah in 1..114 && ayah > 0) {
                                 val mistake = TilawaMistake(
@@ -760,13 +765,15 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                     surah = surah,
                                     ayah = ayah,
                                     word = word.coerceAtLeast(1),
-                                    endAyah = endAyah
+                                    endAyah = endAyah.coerceAtLeast(ayah),
+                                    endWord = endWord.coerceAtLeast(1),
+                                    isConfirmed = stateStr == "confirmed"
                                 )
                                 _state.update { current ->
                                     val filtered = current.mistakes.filterNot { it.id == id }
                                     current.copy(
                                         mistakes = filtered + mistake,
-                                        latestAlert = mistake
+                                        latestAlert = if (stateStr == "confirmed") mistake else current.latestAlert
                                     )
                                 }
                             }

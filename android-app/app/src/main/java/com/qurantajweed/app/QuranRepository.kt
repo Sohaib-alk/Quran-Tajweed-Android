@@ -394,6 +394,14 @@ class QuranRepository(private val context: Context) {
         prefs.edit().putBoolean("voice_mistakes_enabled", enabled).apply()
     }
 
+    fun getVoiceHighlightOpacity(): Float {
+        return prefs.getFloat("voice_highlight_opacity", 0.40f).coerceIn(0.15f, 1.0f)
+    }
+
+    fun saveVoiceHighlightOpacity(opacity: Float) {
+        prefs.edit().putFloat("voice_highlight_opacity", opacity.coerceIn(0.15f, 1.0f)).apply()
+    }
+
     // Persistence: Last Read Position
     fun getLastReadPosition(): Pair<Int, Int>? {
         val sid = prefs.getInt("last_surah_id", 0)

@@ -266,7 +266,8 @@ fun TajweedCenteredLineRow(
     isDarkTheme: Boolean = true,
     isTajweedEnabled: Boolean = true,
     activeVoiceWordKey: String? = null,
-    mistakeWordKeys: Map<String, String> = emptyMap()
+    mistakeWordKeys: Map<String, String> = emptyMap(),
+    voiceHighlightOpacity: Float = 0.40f
 ) {
     val density = LocalDensity.current
     val textSizePx = with(density) { fontSizeSp.dp.toPx() }
@@ -365,36 +366,35 @@ fun TajweedCenteredLineRow(
             val tRight = lineRightX - t.offsetFromLineRight
             val tLeft = tRight - t.widthPx
 
-            // Voice recitation highlights (word currently being recited or flagged mistake)
+            // Voice recitation highlights (word currently being recited, yellow for skipped, red for mistake)
             if (!t.isAyahEnd && t.wordIndex > 0) {
                 val wk = t.wordKey
                 val mistakeClass = mistakeWordKeys[wk]
+                val opacity = voiceHighlightOpacity.coerceIn(0.15f, 1.0f)
+                val fillAlpha = (210f * opacity).toInt().coerceIn(24, 235)
+                val strokeAlpha = (255f * (opacity + 0.25f).coerceAtMost(1.0f)).toInt().coerceIn(60, 255)
+
                 if (mistakeClass != null) {
-                    highlightRect.set(tLeft - 6f, 6f, tRight + 6f, size.height - 6f)
+                    highlightRect.set(tLeft - 7f, 5f, tRight + 7f, size.height - 5f)
                     val isSkip = mistakeClass == "omitted_word" || mistakeClass == "skipped_passage"
+                    val r = if (isSkip) 250 else 239
+                    val g = if (isSkip) 204 else 68
+                    val b = if (isSkip) 21 else 68
                     highlightPaint.style = Paint.Style.FILL
-                    highlightPaint.color = if (isSkip) {
-                        android.graphics.Color.argb(if (isDarkTheme) 72 else 56, 245, 158, 11)
-                    } else {
-                        android.graphics.Color.argb(if (isDarkTheme) 78 else 58, 239, 68, 68)
-                    }
+                    highlightPaint.color = android.graphics.Color.argb(fillAlpha, r, g, b)
                     nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
                     highlightPaint.style = Paint.Style.STROKE
                     highlightPaint.strokeWidth = 2.5f
-                    highlightPaint.color = if (isSkip) {
-                        android.graphics.Color.argb(210, 245, 158, 11)
-                    } else {
-                        android.graphics.Color.argb(215, 239, 68, 68)
-                    }
+                    highlightPaint.color = android.graphics.Color.argb(strokeAlpha, r, g, b)
                     nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
                 } else if (activeVoiceWordKey == wk) {
                     highlightRect.set(tLeft - 8f, 4f, tRight + 8f, size.height - 4f)
                     highlightPaint.style = Paint.Style.FILL
-                    highlightPaint.color = android.graphics.Color.argb(if (isDarkTheme) 96 else 72, 16, 185, 129)
+                    highlightPaint.color = android.graphics.Color.argb(fillAlpha, 16, 185, 129)
                     nativeCanvas.drawRoundRect(highlightRect, 16f, 16f, highlightPaint)
                     highlightPaint.style = Paint.Style.STROKE
                     highlightPaint.strokeWidth = 3f
-                    highlightPaint.color = android.graphics.Color.argb(235, 16, 185, 129)
+                    highlightPaint.color = android.graphics.Color.argb(strokeAlpha, 16, 185, 129)
                     nativeCanvas.drawRoundRect(highlightRect, 16f, 16f, highlightPaint)
                 }
             }

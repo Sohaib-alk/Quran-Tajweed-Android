@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
             var autoScrollSpeed by remember { mutableFloatStateOf(repo.getAutoScrollSpeed()) }
             var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled() && tilawaEngine.isModelReady()) }
             var voiceMistakesEnabled by remember { mutableStateOf(repo.isVoiceMistakesEnabled()) }
+            var voiceHighlightOpacity by remember { mutableFloatStateOf(repo.getVoiceHighlightOpacity()) }
 
             val themeColors = remember(currentTheme) { getThemeColors(currentTheme) }
 
@@ -304,6 +305,7 @@ class MainActivity : ComponentActivity() {
                             tilawaEngine = tilawaEngine,
                             voiceFollowEnabled = voiceFollowEnabled,
                             voiceMistakesEnabled = voiceMistakesEnabled,
+                            voiceHighlightOpacity = voiceHighlightOpacity,
                             onRequestMicPermission = { onGranted ->
                                 requestMicPermissionAndRun(onGranted)
                             }
@@ -347,6 +349,11 @@ class MainActivity : ComponentActivity() {
                             onVoiceMistakesEnabledChange = { enabled ->
                                 voiceMistakesEnabled = enabled
                                 repo.saveVoiceMistakesEnabled(enabled)
+                            },
+                            voiceHighlightOpacity = voiceHighlightOpacity,
+                            onVoiceHighlightOpacityChange = { newOpacity ->
+                                voiceHighlightOpacity = newOpacity
+                                repo.saveVoiceHighlightOpacity(newOpacity)
                             },
                             tilawaEngine = tilawaEngine,
                             repo = repo,
