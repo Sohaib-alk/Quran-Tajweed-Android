@@ -25,6 +25,7 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+*.base64.txt
 
 # Kotlin compiler logs
 .kotlin/
