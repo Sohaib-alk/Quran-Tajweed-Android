@@ -377,6 +377,23 @@ class QuranRepository(private val context: Context) {
         prefs.edit().putFloat("auto_scroll_speed", speed.coerceIn(0.25f, 8.0f)).apply()
     }
 
+    // Persistence: Local AI Voice Recitation Tracking (Tilawa v2 Full)
+    fun isVoiceFollowEnabled(): Boolean {
+        return prefs.getBoolean("voice_follow_enabled", false)
+    }
+
+    fun saveVoiceFollowEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("voice_follow_enabled", enabled).apply()
+    }
+
+    fun isVoiceMistakesEnabled(): Boolean {
+        return prefs.getBoolean("voice_mistakes_enabled", true)
+    }
+
+    fun saveVoiceMistakesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("voice_mistakes_enabled", enabled).apply()
+    }
+
     // Persistence: Last Read Position
     fun getLastReadPosition(): Pair<Int, Int>? {
         val sid = prefs.getInt("last_surah_id", 0)

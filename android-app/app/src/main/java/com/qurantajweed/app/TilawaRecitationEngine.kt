@@ -1,0 +1,632 @@
+package com.qurantajweed.app
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
+import kotlin.math.sqrt
+
+data class TilawaWordPosition(
+    val surah: Int,
+    val ayah: Int,
+    val word: Int,
+    val confidence: Float = 1f
+) {
+    val wordKey: String get() = "$surah:$ayah:$word"
+}
+
+data class TilawaMistake(
+    val id: String,
+    val errorClass: String, // wrong_word, omitted_word, added_word, skipped_passage
+    val surah: Int,
+    val ayah: Int,
+    val word: Int,
+    val endAyah: Int = ayah,
+    val timestampMs: Long = System.currentTimeMillis()
+) {
+    val wordKey: String get() = "$surah:$ayah:$word"
+}
+
+data class TilawaUiState(
+    val isModelDownloaded: Boolean = false,
+    val isDownloadingModel: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadError: String? = null,
+    val isInitializing: Boolean = false,
+    val isListening: Boolean = false,
+    val trackingState: String = "idle", // idle, acquiring, locked, ambiguous, lost
+    val micLevel: Float = 0f,
+    val activeWord: TilawaWordPosition? = null,
+    val mistakes: List<TilawaMistake> = emptyList(),
+    val latestAlert: TilawaMistake? = null,
+    val engineError: String? = null
+)
+
+class TilawaRecitationEngine(private val appContext: Context) {
+
+    companion object {
+        private const val TAG = "TilawaEngine"
+        const val FULL_MODEL_URL = "https://tilawa.dev/v2/models/tilawa-v2-full-c16-l128-int8/1/model.onnx"
+        const val FULL_MODEL_FILENAME = "tilawa-v2-full-c16-l128-int8-v1.onnx"
+        const val FULL_MODEL_BYTES = 67_805_289L
+        const val FULL_MODEL_SHA256 = "755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a"
+        private const val HOST_ORIGIN = "https://appassets.androidplatform.net"
+        private const val SAMPLE_RATE = 16000
+        private const val CHUNK_SAMPLES = 5120 // 320 ms at 16 kHz
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _state = MutableStateFlow(TilawaUiState(isModelDownloaded = getModelFile().exists()))
+    val state: StateFlow<TilawaUiState> = _state.asStateFlow()
+
+    private var downloadJob: Job? = null
+    private var recordingJob: Job? = null
+
+    private var ortEnv: OrtEnvironment? = null
+    private var ortSession: OrtSession? = null
+    private val ortLock = Any()
+
+    private var webView: WebView? = null
+    @Volatile
+    private var hostReady = false
+    private var pendingStartAction: (() -> Unit)? = null
+
+    fun getModelFile(): File {
+        val dir = File(appContext.filesDir, "tilawa")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, FULL_MODEL_FILENAME)
+    }
+
+    fun isModelReady(): Boolean = getModelFile().let { it.exists() && it.length() > 10_000_000L }
+
+    fun refreshModelStatus() {
+        _state.update { it.copy(isModelDownloaded = isModelReady()) }
+    }
+
+    fun downloadFullModel(onComplete: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isDownloadingModel) return
+        if (isModelReady()) {
+            _state.update { it.copy(isModelDownloaded = true, downloadProgress = 1f, downloadError = null) }
+            onComplete?.invoke(true)
+            return
+        }
+
+        downloadJob?.cancel()
+        downloadJob = scope.launch {
+            _state.update {
+                it.copy(isDownloadingModel = true, downloadProgress = 0f, downloadError = null)
+            }
+            val target = getModelFile()
+            val partFile = File(target.parentFile, "$FULL_MODEL_FILENAME.part")
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(FULL_MODEL_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "QuranTajweedAndroid/2.0")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
+                }
+                val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: FULL_MODEL_BYTES
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloaded = 0L
+
+                conn.inputStream.use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (isActive) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
+                            downloaded += read
+                            val fraction = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            _state.update { it.copy(downloadProgress = fraction) }
+                        }
+                    }
+                }
+
+                if (!isActive) {
+                    partFile.delete()
+                    _state.update { it.copy(isDownloadingModel = false, downloadProgress = 0f) }
+                    mainHandler.post { onComplete?.invoke(false) }
+                    return@launch
+                }
+
+                val sha256Hex = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!sha256Hex.equals(FULL_MODEL_SHA256, ignoreCase = true)) {
+                    partFile.delete()
+                    throw IllegalStateException("SHA-256 checksum mismatch")
+                }
+
+                if (target.exists()) target.delete()
+                if (!partFile.renameTo(target)) {
+                    partFile.copyTo(target, overwrite = true)
+                    partFile.delete()
+                }
+
+                _state.update {
+                    it.copy(
+                        isModelDownloaded = true,
+                        isDownloadingModel = false,
+                        downloadProgress = 1f,
+                        downloadError = null
+                    )
+                }
+                mainHandler.post { onComplete?.invoke(true) }
+            } catch (e: Exception) {
+                Log.e(TAG, "Model download failed", e)
+                partFile.delete()
+                _state.update {
+                    it.copy(
+                        isDownloadingModel = false,
+                        downloadProgress = 0f,
+                        downloadError = e.message ?: "Download failed"
+                    )
+                }
+                mainHandler.post { onComplete?.invoke(false) }
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _state.update { it.copy(isDownloadingModel = false, downloadProgress = 0f) }
+    }
+
+    fun deleteModel() {
+        stopListening()
+        synchronized(ortLock) {
+            try { ortSession?.close() } catch (_: Exception) {}
+            ortSession = null
+        }
+        getModelFile().delete()
+        _state.update {
+            it.copy(isModelDownloaded = false, downloadProgress = 0f, downloadError = null)
+        }
+    }
+
+    fun dismissLatestAlert() {
+        _state.update { it.copy(latestAlert = null) }
+    }
+
+    fun clearMistakes() {
+        _state.update { it.copy(mistakes = emptyList(), latestAlert = null) }
+    }
+
+    fun startListening(surahId: Int, fromAyah: Int, toAyah: Int) {
+        if (!isModelReady()) {
+            _state.update { it.copy(engineError = "Model not downloaded") }
+            return
+        }
+        stopListening()
+
+        _state.update {
+            it.copy(
+                isInitializing = true,
+                isListening = false,
+                trackingState = "acquiring",
+                engineError = null,
+                latestAlert = null
+            )
+        }
+
+        scope.launch {
+            try {
+                ensureOrtSessionLoaded()
+                mainHandler.post {
+                    ensureWebViewAndRun {
+                        val js = "window.TilawaHost.startSurah($surahId, $fromAyah, $toAyah, true)"
+                        webView?.evaluateJavascript(js) {
+                            startAudioCapture()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize Tilawa engine", e)
+                _state.update {
+                    it.copy(
+                        isInitializing = false,
+                        isListening = false,
+                        trackingState = "idle",
+                        engineError = e.message ?: "Init failed"
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopListening() {
+        recordingJob?.cancel()
+        recordingJob = null
+        pendingStartAction = null
+        mainHandler.post {
+            if (hostReady) {
+                webView?.evaluateJavascript("window.TilawaHost && window.TilawaHost.stopSession()", null)
+            }
+        }
+        _state.update {
+            it.copy(
+                isInitializing = false,
+                isListening = false,
+                trackingState = "idle",
+                micLevel = 0f
+            )
+        }
+    }
+
+    fun destroy() {
+        stopListening()
+        downloadJob?.cancel()
+        mainHandler.post {
+            try {
+                webView?.destroy()
+            } catch (_: Exception) {}
+            webView = null
+            hostReady = false
+        }
+        synchronized(ortLock) {
+            try { ortSession?.close() } catch (_: Exception) {}
+            ortSession = null
+        }
+        scope.cancel()
+    }
+
+    private fun ensureOrtSessionLoaded() {
+        synchronized(ortLock) {
+            if (ortSession != null) return
+            val env = ortEnv ?: OrtEnvironment.getEnvironment().also { ortEnv = it }
+            val opts = OrtSession.SessionOptions().apply {
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+            }
+            ortSession = env.createSession(getModelFile().absolutePath, opts)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWebViewAndRun(action: () -> Unit) {
+        if (webView != null && hostReady) {
+            action()
+            return
+        }
+        pendingStartAction = action
+        if (webView != null) return
+
+        val wv = WebView(appContext)
+        wv.settings.javaScriptEnabled = true
+        wv.settings.domStorageEnabled = true
+        wv.settings.allowFileAccess = false
+        wv.addJavascriptInterface(JsBridge(), "AndroidTilawa")
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                consoleMessage?.let {
+                    if (it.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        Log.e(TAG, "JS Error: ${it.message()}")
+                    }
+                }
+                return true
+            }
+        }
+        wv.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val url = request?.url?.toString() ?: return null
+                if (!url.startsWith("$HOST_ORIGIN/tilawa/")) return null
+                val path = url.removePrefix("$HOST_ORIGIN/tilawa/")
+                return try {
+                    when (path) {
+                        "host.html" -> WebResourceResponse(
+                            "text/html",
+                            "utf-8",
+                            appContext.assets.open("tilawa/host.html")
+                        )
+                        "tilawa-engine.js" -> WebResourceResponse(
+                            "application/javascript",
+                            "utf-8",
+                            appContext.assets.open("tilawa/tilawa-engine.js")
+                        )
+                        "ref-v3.json" -> WebResourceResponse(
+                            "application/json",
+                            "utf-8",
+                            GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
+                        )
+                        else -> WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Asset load error for $path", e)
+                    null
+                }
+            }
+        }
+        webView = wv
+        wv.loadUrl("$HOST_ORIGIN/tilawa/host.html")
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startAudioCapture() {
+        recordingJob?.cancel()
+        recordingJob = scope.launch {
+            val minBuf = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuf <= 0) {
+                _state.update {
+                    it.copy(isInitializing = false, isListening = false, engineError = "Microphone unavailable")
+                }
+                return@launch
+            }
+            val bufBytes = maxOf(minBuf * 2, CHUNK_SAMPLES * 2 * 2)
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufBytes
+                )
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(isInitializing = false, isListening = false, engineError = e.message)
+                }
+                return@launch
+            }
+
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                recorder.release()
+                _state.update {
+                    it.copy(isInitializing = false, isListening = false, engineError = "AudioRecord init failed")
+                }
+                return@launch
+            }
+
+            try {
+                recorder.startRecording()
+                _state.update { it.copy(isInitializing = false, isListening = true, engineError = null) }
+
+                val shortBuf = ShortArray(CHUNK_SAMPLES)
+                val byteBuf = ByteArray(CHUNK_SAMPLES * 2)
+
+                while (isActive) {
+                    var offset = 0
+                    while (offset < CHUNK_SAMPLES && isActive) {
+                        val read = recorder.read(shortBuf, offset, CHUNK_SAMPLES - offset)
+                        if (read <= 0) break
+                        offset += read
+                    }
+                    if (!isActive || offset <= 0) break
+
+                    // Compute normalized mic RMS level + little-endian PCM16 bytes
+                    var sumSq = 0.0
+                    for (i in 0 until offset) {
+                        val s = shortBuf[i].toInt()
+                        sumSq += (s * s).toDouble()
+                        byteBuf[i * 2] = (s and 0xFF).toByte()
+                        byteBuf[i * 2 + 1] = ((s ushr 8) and 0xFF).toByte()
+                    }
+                    val rms = sqrt(sumSq / offset) / 32768.0
+                    val level = (rms * 5.0).toFloat().coerceIn(0f, 1f)
+                    _state.update { it.copy(micLevel = level) }
+
+                    val b64 = Base64.encodeToString(byteBuf, 0, offset * 2, Base64.NO_WRAP)
+                    mainHandler.post {
+                        if (hostReady && _state.value.isListening) {
+                            webView?.evaluateJavascript("window.TilawaHost.pushPcm16Base64('$b64', $SAMPLE_RATE)", null)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Audio capture error", e)
+            } finally {
+                try { recorder.stop() } catch (_: Exception) {}
+                try { recorder.release() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private inner class JsBridge {
+        @JavascriptInterface
+        fun onHostReady() {
+            hostReady = true
+            mainHandler.post {
+                val action = pendingStartAction
+                pendingStartAction = null
+                action?.invoke()
+            }
+        }
+
+        @JavascriptInterface
+        fun onHostError(message: String) {
+            Log.e(TAG, "Tilawa host error: $message")
+            _state.update {
+                it.copy(isInitializing = false, engineError = message)
+            }
+        }
+
+        @JavascriptInterface
+        fun runInference(requestJson: String): String {
+            val session = ortSession
+            val env = ortEnv
+            if (session == null || env == null) {
+                return JSONObject().put("error", "ONNX session not initialized").toString()
+            }
+
+            val inputTensors = HashMap<String, OnnxTensor>()
+            var result: OrtSession.Result? = null
+            return try {
+                val reqObj = JSONObject(requestJson)
+                val keys = reqObj.keys()
+                while (keys.hasNext()) {
+                    val name = keys.next()
+                    val tObj = reqObj.getJSONObject(name)
+                    val type = tObj.getString("type")
+                    val dimsArr = tObj.getJSONArray("dims")
+                    val dims = LongArray(dimsArr.length()) { idx -> dimsArr.getLong(idx) }
+                    val rawBytes = Base64.decode(tObj.getString("b64"), Base64.DEFAULT)
+                    val bb = ByteBuffer.wrap(rawBytes).order(ByteOrder.LITTLE_ENDIAN)
+
+                    val tensor = if (type == "int64") {
+                        OnnxTensor.createTensor(env, bb.asLongBuffer(), dims)
+                    } else {
+                        OnnxTensor.createTensor(env, bb.asFloatBuffer(), dims)
+                    }
+                    inputTensors[name] = tensor
+                }
+
+                result = session.run(inputTensors)
+                val outputsObj = JSONObject()
+                for (entry in result) {
+                    val outTensor = entry.value as? OnnxTensor ?: continue
+                    val info = outTensor.info
+                    val isInt64 = info.type.name.contains("INT64", ignoreCase = true)
+                    val bb = outTensor.byteBuffer
+                    val bytes = ByteArray(bb.remaining())
+                    bb.get(bytes)
+
+                    val dimsJson = JSONArray()
+                    for (d in info.shape) dimsJson.put(d)
+
+                    val outObj = JSONObject()
+                    outObj.put("type", if (isInt64) "int64" else "float32")
+                    outObj.put("dims", dimsJson)
+                    outObj.put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                    outputsObj.put(entry.key, outObj)
+                }
+
+                JSONObject().put("outputs", outputsObj).toString()
+            } catch (e: Exception) {
+                Log.e(TAG, "ONNX inference error", e)
+                JSONObject().put("error", e.message ?: "Inference failed").toString()
+            } finally {
+                try { result?.close() } catch (_: Exception) {}
+                for (t in inputTensors.values) {
+                    try { t.close() } catch (_: Exception) {}
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onEngineEvent(eventJson: String) {
+            try {
+                val ev = JSONObject(eventJson)
+                when (ev.optString("type")) {
+                    "position" -> {
+                        val trState = ev.optString("state", "acquiring")
+                        val observed = ev.optJSONArray("observed")
+                        var pos: TilawaWordPosition? = null
+                        if (observed != null && observed.length() > 0) {
+                            val top = observed.optJSONObject(0)
+                            val wordObj = top?.optJSONObject("word")
+                            if (wordObj != null) {
+                                pos = TilawaWordPosition(
+                                    surah = wordObj.optInt("surah", 0),
+                                    ayah = wordObj.optInt("ayah", 0),
+                                    word = wordObj.optInt("word", 0),
+                                    confidence = top.optDouble("confidence", 0.0).toFloat()
+                                )
+                            }
+                        }
+                        _state.update { current ->
+                            current.copy(
+                                trackingState = trState,
+                                activeWord = if (pos != null && pos.surah in 1..114 && pos.ayah > 0) pos else current.activeWord
+                            )
+                        }
+                    }
+
+                    "checker" -> {
+                        val id = ev.optString("id", "")
+                        val stateStr = ev.optString("state", "")
+                        val errorClass = ev.optString("errorClass", "wrong_word")
+                        if (id.isBlank()) return
+
+                        if (stateStr == "resolved") {
+                            _state.update { current ->
+                                current.copy(
+                                    mistakes = current.mistakes.filterNot { it.id == id },
+                                    latestAlert = if (current.latestAlert?.id == id) null else current.latestAlert
+                                )
+                            }
+                        } else if (stateStr == "confirmed") {
+                            val loc = ev.optJSONObject("location")
+                            val ref = loc?.optJSONObject("from") ?: loc
+                            val surah = ref?.optInt("surah", 0) ?: 0
+                            val ayah = ref?.optInt("ayah", 0) ?: 0
+                            val word = ref?.optInt("word", 1) ?: 1
+                            val endAyah = loc?.optJSONObject("to")?.optInt("ayah", ayah) ?: ayah
+
+                            if (surah in 1..114 && ayah > 0) {
+                                val mistake = TilawaMistake(
+                                    id = id,
+                                    errorClass = errorClass,
+                                    surah = surah,
+                                    ayah = ayah,
+                                    word = word.coerceAtLeast(1),
+                                    endAyah = endAyah
+                                )
+                                _state.update { current ->
+                                    val filtered = current.mistakes.filterNot { it.id == id }
+                                    current.copy(
+                                        mistakes = filtered + mistake,
+                                        latestAlert = mistake
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Event parse error", e)
+            }
+        }
+    }
+}

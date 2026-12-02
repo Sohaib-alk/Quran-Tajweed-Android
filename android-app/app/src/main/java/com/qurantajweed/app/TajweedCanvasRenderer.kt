@@ -79,8 +79,11 @@ class CenteredLineToken(
     val text: String,
     val isAyahEnd: Boolean,
     val offsetFromLineRight: Float,
-    val widthPx: Float
-)
+    val widthPx: Float,
+    val wordIndex: Int = 0 // 1-based word index in verse, 0 for ayah end marker
+) {
+    val wordKey: String get() = "${verse.surahId}:${verse.verseNumber}:$wordIndex"
+}
 
 class CenteredSurahLine(
     val lineIndex: Int,
@@ -115,7 +118,8 @@ fun buildCenteredSurahLines(
         val verse: VerseData,
         val text: String,
         val isAyahEnd: Boolean,
-        val widthPx: Float
+        val widthPx: Float,
+        val wordIndex: Int
     )
 
     val rawTokens = ArrayList<RawToken>(verses.size * 10)
@@ -127,13 +131,13 @@ fun buildCenteredSurahLines(
             cachedPage = v.page
             measurePaint.typeface = repo.getTypefaceForFontId(cachedPage)
         }
-        for (w in v.words) {
+        for ((wIdx, w) in v.words.withIndex()) {
             var tw = 0f
             for (i in 0 until w.length) {
                 charBuf[0] = w[i]
                 tw += measurePaint.measureText(charBuf, 0, 1)
             }
-            rawTokens.add(RawToken(v, w, false, tw))
+            rawTokens.add(RawToken(v, w, false, tw, wIdx + 1))
         }
         if (v.endGlyph.isNotEmpty()) {
             var ew = 0f
@@ -141,7 +145,7 @@ fun buildCenteredSurahLines(
                 charBuf[0] = v.endGlyph[i]
                 ew += measurePaint.measureText(charBuf, 0, 1)
             }
-            rawTokens.add(RawToken(v, v.endGlyph, true, ew))
+            rawTokens.add(RawToken(v, v.endGlyph, true, ew, 0))
         }
     }
 
@@ -186,7 +190,8 @@ fun buildCenteredSurahLines(
                     text = rt.text,
                     isAyahEnd = rt.isAyahEnd,
                     offsetFromLineRight = currentOffset,
-                    widthPx = rt.widthPx
+                    widthPx = rt.widthPx,
+                    wordIndex = rt.wordIndex
                 )
             )
             currentOffset += rt.widthPx + effectiveWordGap
@@ -259,7 +264,9 @@ fun TajweedCenteredLineRow(
     onLongPressVerse: (VerseData) -> Unit,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
-    isTajweedEnabled: Boolean = true
+    isTajweedEnabled: Boolean = true,
+    activeVoiceWordKey: String? = null,
+    mistakeWordKeys: Map<String, String> = emptyMap()
 ) {
     val density = LocalDensity.current
     val textSizePx = with(density) { fontSizeSp.dp.toPx() }
@@ -357,6 +364,41 @@ fun TajweedCenteredLineRow(
         for (t in line.tokens) {
             val tRight = lineRightX - t.offsetFromLineRight
             val tLeft = tRight - t.widthPx
+
+            // Voice recitation highlights (word currently being recited or flagged mistake)
+            if (!t.isAyahEnd && t.wordIndex > 0) {
+                val wk = t.wordKey
+                val mistakeClass = mistakeWordKeys[wk]
+                if (mistakeClass != null) {
+                    highlightRect.set(tLeft - 6f, 6f, tRight + 6f, size.height - 6f)
+                    val isSkip = mistakeClass == "omitted_word" || mistakeClass == "skipped_passage"
+                    highlightPaint.style = Paint.Style.FILL
+                    highlightPaint.color = if (isSkip) {
+                        android.graphics.Color.argb(if (isDarkTheme) 72 else 56, 245, 158, 11)
+                    } else {
+                        android.graphics.Color.argb(if (isDarkTheme) 78 else 58, 239, 68, 68)
+                    }
+                    nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
+                    highlightPaint.style = Paint.Style.STROKE
+                    highlightPaint.strokeWidth = 2.5f
+                    highlightPaint.color = if (isSkip) {
+                        android.graphics.Color.argb(210, 245, 158, 11)
+                    } else {
+                        android.graphics.Color.argb(215, 239, 68, 68)
+                    }
+                    nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
+                } else if (activeVoiceWordKey == wk) {
+                    highlightRect.set(tLeft - 6f, 6f, tRight + 6f, size.height - 6f)
+                    highlightPaint.style = Paint.Style.FILL
+                    highlightPaint.color = android.graphics.Color.argb(if (isDarkTheme) 64 else 52, 16, 185, 129)
+                    nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
+                    highlightPaint.style = Paint.Style.STROKE
+                    highlightPaint.strokeWidth = 2.5f
+                    highlightPaint.color = android.graphics.Color.argb(200, 16, 185, 129)
+                    nativeCanvas.drawRoundRect(highlightRect, 14f, 14f, highlightPaint)
+                }
+            }
+
             val isBm = bookmarkedVerseNums.contains(t.verse.verseNumber)
 
             if (t.isAyahEnd && isBm) {

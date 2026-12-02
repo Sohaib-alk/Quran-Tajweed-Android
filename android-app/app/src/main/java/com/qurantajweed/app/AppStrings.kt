@@ -104,7 +104,29 @@ data class AppStrings(
     val bookmarkAddedToast: String,
     val bookmarkRemovedToast: String,
     val themeTitle: (AppTheme) -> String,
-    val themeDesc: (AppTheme) -> String
+    val themeDesc: (AppTheme) -> String,
+    // Local AI Voice Recitation Tracking (Tilawa v2 Full)
+    val voiceSectionTitle: String,
+    val voiceFollowTitle: String,
+    val voiceFollowDesc: String,
+    val voiceMistakesTitle: String,
+    val voiceMistakesDesc: String,
+    val voiceModelTitle: String,
+    val voiceModelReady: String,
+    val voiceModelDownloadBtn: String,
+    val voiceModelDownloading: (Int) -> String,
+    val voiceModelCancelBtn: String,
+    val voiceModelDeleteBtn: String,
+    val voiceStartBtn: String,
+    val voiceStopBtn: String,
+    val voiceInitializing: String,
+    val voiceListening: String,
+    val voiceTrackingAyah: (Int) -> String,
+    val voiceMicPermissionRequired: String,
+    val voiceDownloadFirstToast: String,
+    val voiceMistakeLabel: (String) -> String,
+    val voiceMistakesCount: (Int) -> String,
+    val voiceClearMistakes: String
 ) {
     fun formatNumber(num: Int): String =
         if (isArabic) QuranRepository.toArabicDigits(num) else num.toString()
@@ -269,7 +291,36 @@ val ArabicStrings = AppStrings(
     bookmarkAddedToast = "تم حفظ الآية الكريمة في العلامات المرجعية",
     bookmarkRemovedToast = "تمت إزالة العلامة المرجعية",
     themeTitle = { theme -> theme.titleArabic },
-    themeDesc = { theme -> theme.descriptionArabic }
+    themeDesc = { theme -> theme.descriptionArabic },
+    voiceSectionTitle = "متابعة التلاوة بالصوت (ذكاء اصطناعي محلي)",
+    voiceFollowTitle = "التمرير بالصوت بدلاً من النزول التلقائي",
+    voiceFollowDesc = "ينزل المصحف تلقائياً مع قراءتك كلمة بكلمة بناءً على صوتك فقط",
+    voiceMistakesTitle = "تنبيهات أخطاء القراءة والتجاوز",
+    voiceMistakesDesc = "إظهار تنبيه عند الخطأ في كلمة أو تجاوز كلمة أو آية",
+    voiceModelTitle = "نموذج Tilawa v2 الكامل (65 MB)",
+    voiceModelReady = "جاهز للعمل محلياً بدون إنترنت ✓",
+    voiceModelDownloadBtn = "تحميل النموذج الكامل (65 MB)",
+    voiceModelDownloading = { pct -> "جاري التحميل... ${QuranRepository.toArabicDigits(pct)}%" },
+    voiceModelCancelBtn = "إلغاء",
+    voiceModelDeleteBtn = "حذف",
+    voiceStartBtn = "🎙 متابعة بالصوت",
+    voiceStopBtn = "⏹ إيقاف المتابعة",
+    voiceInitializing = "جاري تشغيل النموذج المحلي...",
+    voiceListening = "يستمع لتلاوتك...",
+    voiceTrackingAyah = { ayah -> "متابعة الآية ${QuranRepository.toArabicDigits(ayah)}" },
+    voiceMicPermissionRequired = "يلزم السماح باستخدام الميكروفون لمتابعة التلاوة بالصوت",
+    voiceDownloadFirstToast = "جاري تحميل النموذج المحلي (65 MB) لأول مرة...",
+    voiceMistakeLabel = { cls ->
+        when (cls) {
+            "wrong_word" -> "كلمة خاطئة"
+            "omitted_word" -> "كلمة متجاوزة"
+            "added_word" -> "كلمة زائدة"
+            "skipped_passage" -> "تجاوز آيات"
+            else -> "تنبيه قراءة"
+        }
+    },
+    voiceMistakesCount = { n -> "تنبيهات: ${QuranRepository.toArabicDigits(n)}" },
+    voiceClearMistakes = "مسح"
 )
 
 val EnglishStrings = AppStrings(
@@ -406,7 +457,36 @@ val EnglishStrings = AppStrings(
             AppTheme.SEPIA -> "Warm paper, reduces eye strain"
             AppTheme.LIGHT -> "Crisp white with dark ink"
         }
-    }
+    },
+    voiceSectionTitle = "AI Voice Recitation Tracking (Offline)",
+    voiceFollowTitle = "Voice-Driven Scrolling",
+    voiceFollowDesc = "Scrolls automatically with your voice word-by-word instead of fixed speed",
+    voiceMistakesTitle = "Highlight Reading Mistakes",
+    voiceMistakesDesc = "Alert on wrong, skipped, or extra words while reciting",
+    voiceModelTitle = "Tilawa v2 Full Model (65 MB)",
+    voiceModelReady = "Ready offline on-device ✓",
+    voiceModelDownloadBtn = "Download Full Model (65 MB)",
+    voiceModelDownloading = { pct -> "Downloading... $pct%" },
+    voiceModelCancelBtn = "Cancel",
+    voiceModelDeleteBtn = "Delete",
+    voiceStartBtn = "🎙 Voice Follow",
+    voiceStopBtn = "⏹ Stop Voice",
+    voiceInitializing = "Loading local AI model...",
+    voiceListening = "Listening to recitation...",
+    voiceTrackingAyah = { ayah -> "Following Ayah $ayah" },
+    voiceMicPermissionRequired = "Microphone permission is required for voice tracking",
+    voiceDownloadFirstToast = "Downloading local AI model (65 MB) for first use...",
+    voiceMistakeLabel = { cls ->
+        when (cls) {
+            "wrong_word" -> "Wrong word"
+            "omitted_word" -> "Skipped word"
+            "added_word" -> "Extra word"
+            "skipped_passage" -> "Skipped passage"
+            else -> "Recitation alert"
+        }
+    },
+    voiceMistakesCount = { n -> "Alerts: $n" },
+    voiceClearMistakes = "Clear"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { ArabicStrings }

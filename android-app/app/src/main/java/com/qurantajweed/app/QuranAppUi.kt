@@ -1,6 +1,8 @@
 package com.qurantajweed.app
 
 import android.content.res.Configuration
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -942,12 +944,25 @@ fun ContinuousReaderScreen(
     onNavigateToSurah: (surahId: Int, initialVerse: Int) -> Unit,
     onSaveReadingPosition: (surahId: Int, verseNumber: Int) -> Unit,
     onBackToHome: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    tilawaEngine: TilawaRecitationEngine,
+    voiceFollowEnabled: Boolean,
+    voiceMistakesEnabled: Boolean,
+    onRequestMicPermission: (onGranted: () -> Unit) -> Unit
 ) {
+    val context = LocalContext.current
+    val tilawaState by tilawaEngine.state.collectAsState()
     val surah = remember(surahId) { repo.getSurah(surahId) }
     val verses = remember(surahId) { repo.getVersesForSurah(surahId) }
     val bookmarkedSet = remember(bookmarks, surahId) {
         bookmarks.filter { it.surahId == surahId }.map { it.verseNumber }.toHashSet()
+    }
+
+    // Stop voice listening automatically if the user disables voice follow or switches Surah
+    LaunchedEffect(surahId) {
+        if (tilawaState.isListening) {
+            tilawaEngine.stopListening()
+        }
     }
 
     var controlsVisible by remember { mutableStateOf(false) }
@@ -1058,6 +1073,46 @@ fun ContinuousReaderScreen(
             var currentReadingVerseNumber by remember(surahId) { mutableIntStateOf(initialVerse) }
             var lastTrackedOrientation by remember(surahId) { mutableIntStateOf(configuration.orientation) }
             var lastTrackedFontSize by remember(surahId) { mutableFloatStateOf(fontSizeSp) }
+
+            // Voice-driven scrolling: smoothly advance the Mushaf ONLY as the reciter's voice progresses!
+            var lastVoiceScrolledLine by remember(surahId) { mutableIntStateOf(-1) }
+            LaunchedEffect(tilawaState.activeWord, tilawaState.isListening, voiceFollowEnabled, centeredLines) {
+                if (!voiceFollowEnabled || !tilawaState.isListening) return@LaunchedEffect
+                val pos = tilawaState.activeWord ?: return@LaunchedEffect
+                if (pos.surah != surahId || centeredLines.isEmpty()) return@LaunchedEffect
+
+                val targetLineIdx = centeredLines.indexOfFirst { line ->
+                    line.tokens.any { t ->
+                        !t.isAyahEnd && t.verse.verseNumber == pos.ayah && t.wordIndex == pos.word
+                    }
+                }.let { exact ->
+                    if (exact >= 0) exact else centeredLines.indexOfFirst { line ->
+                        line.tokens.any { it.verse.verseNumber == pos.ayah }
+                    }
+                }
+
+                if (targetLineIdx >= 0 && targetLineIdx != lastVoiceScrolledLine) {
+                    lastVoiceScrolledLine = targetLineIdx
+                    currentReadingVerseNumber = pos.ayah
+                    onSaveReadingPosition(surahId, pos.ayah)
+                    val topOffsetLines = (halfScreenLines * 0.72f).toInt().coerceAtLeast(1)
+                    val scrollLineIdx = (targetLineIdx - topOffsetLines).coerceAtLeast(0)
+                    val targetItemIdx = if (targetLineIdx <= topOffsetLines) 0 else headerItemsCount + scrollLineIdx
+                    try {
+                        listState.animateScrollToItem(targetItemIdx)
+                    } catch (_: Exception) {
+                        // Ignore interruption if user manually scrolled
+                    }
+                }
+            }
+
+            // Auto-fade mistake alert banner after 4.5 seconds
+            LaunchedEffect(tilawaState.latestAlert?.id, tilawaState.latestAlert?.timestampMs) {
+                if (tilawaState.latestAlert != null) {
+                    delay(4500L)
+                    tilawaEngine.dismissLatestAlert()
+                }
+            }
 
             var isLayoutTransitioning by remember { mutableStateOf(false) }
 
@@ -1244,6 +1299,13 @@ fun ContinuousReaderScreen(
                 }
 
                 // Centered Continuous Quran Lines
+                val activeVoiceKey = if (voiceFollowEnabled && tilawaState.isListening) {
+                    tilawaState.activeWord?.wordKey
+                } else null
+                val mistakeWordMap = if (voiceFollowEnabled && voiceMistakesEnabled && tilawaState.mistakes.isNotEmpty()) {
+                    tilawaState.mistakes.filter { it.surah == surahId }.associate { it.wordKey to it.errorClass }
+                } else emptyMap()
+
                 items(
                     items = centeredLines,
                     key = { "line_${surahId}_${it.lineIndex}" }
@@ -1268,7 +1330,9 @@ fun ContinuousReaderScreen(
                             selectedVerse = pressedVerse
                         },
                         isDarkTheme = LocalThemeColors.current.isDark,
-                        isTajweedEnabled = LocalTajweedEnabled.current
+                        isTajweedEnabled = LocalTajweedEnabled.current,
+                        activeVoiceWordKey = activeVoiceKey,
+                        mistakeWordKeys = mistakeWordMap
                     )
                 }
 
@@ -1490,13 +1554,107 @@ fun ContinuousReaderScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Sub-row 1: Auto-Scroll controls (النزول التلقائي والتحكم بالسرعة)
+                        // Sub-row 1: Either Voice-Driven Scrolling (AI) OR Classic Fixed-Speed Auto-Scroll
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             val strings = LocalAppStrings.current
+                            if (voiceFollowEnabled) {
+                                val isVoiceActive = tilawaState.isListening || tilawaState.isInitializing
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (isVoiceActive) EmeraldAccent.copy(alpha = 0.24f)
+                                            else PillBackground
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isVoiceActive) EmeraldAccent else PillBorder,
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable {
+                                            if (isVoiceActive) {
+                                                tilawaEngine.stopListening()
+                                            } else {
+                                                autoScrollActive = false
+                                                if (!tilawaEngine.isModelReady()) {
+                                                    Toast.makeText(context, strings.voiceDownloadFirstToast, Toast.LENGTH_LONG).show()
+                                                    tilawaEngine.downloadFullModel { ok ->
+                                                        if (ok) {
+                                                            onRequestMicPermission {
+                                                                val maxAyah = verses.lastOrNull()?.verseNumber ?: surah.versesCount
+                                                                tilawaEngine.startListening(surahId, currentReadingVerseNumber.coerceIn(1, maxAyah), maxAyah)
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    onRequestMicPermission {
+                                                        val maxAyah = verses.lastOrNull()?.verseNumber ?: surah.versesCount
+                                                        tilawaEngine.startListening(surahId, currentReadingVerseNumber.coerceIn(1, maxAyah), maxAyah)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            tilawaState.isDownloadingModel -> strings.voiceModelDownloading((tilawaState.downloadProgress * 100).toInt())
+                                            tilawaState.isInitializing -> strings.voiceInitializing
+                                            tilawaState.isListening -> strings.voiceStopBtn
+                                            else -> strings.voiceStartBtn
+                                        },
+                                        color = if (isVoiceActive) EmeraldAccent else PureWhite,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                // Status or Mistakes count badge on the opposite side
+                                val activeAyah = tilawaState.activeWord?.takeIf { it.surah == surahId }?.ayah
+                                val surahMistakeCount = tilawaState.mistakes.count { it.surah == surahId }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (voiceMistakesEnabled && surahMistakeCount > 0) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(Color(0xFFEF4444).copy(alpha = 0.16f))
+                                                .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                                .clickable { tilawaEngine.clearMistakes() }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = strings.voiceMistakesCount(surahMistakeCount),
+                                                color = Color(0xFFF87171),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "✕",
+                                                color = Color(0xFFF87171),
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    } else if (tilawaState.isListening) {
+                                        Text(
+                                            text = if (activeAyah != null) strings.voiceTrackingAyah(activeAyah) else strings.voiceListening,
+                                            color = EmeraldAccent,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            } else {
                             // Play / Pause Auto-scroll pill button
                             Row(
                                 modifier = Modifier
@@ -1581,6 +1739,7 @@ fun ContinuousReaderScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                            }
                             }
                         }
 
@@ -1695,6 +1854,130 @@ fun ContinuousReaderScreen(
             }
 
 
+
+            // Floating Live Voice Status & Mistake Alert Banner (visible while listening or downloading)
+            val showVoiceOverlay = voiceFollowEnabled && (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel || (voiceMistakesEnabled && tilawaState.latestAlert != null))
+            AnimatedVisibility(
+                visible = showVoiceOverlay,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        top = if (controlsVisible) safeTopDp + 76.dp else safeTopDp.coerceAtLeast(10.dp),
+                        start = 14.dp,
+                        end = 14.dp
+                    )
+            ) {
+                val strings = LocalAppStrings.current
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Compact Live Listening Pill
+                    if (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel) {
+                        val activeAyah = tilawaState.activeWord?.takeIf { it.surah == surahId }?.ayah
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = CardSurface.copy(alpha = 0.94f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
+                            shadowElevation = 6.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size((8f + tilawaState.micLevel * 4f).dp)
+                                        .clip(CircleShape)
+                                        .background(if (tilawaState.isListening) EmeraldAccent else GoldAccent)
+                                )
+                                Text(
+                                    text = when {
+                                        tilawaState.isDownloadingModel -> strings.voiceModelDownloading((tilawaState.downloadProgress * 100).toInt())
+                                        tilawaState.isInitializing -> strings.voiceInitializing
+                                        activeAyah != null -> strings.voiceTrackingAyah(activeAyah)
+                                        else -> strings.voiceListening
+                                    },
+                                    color = PureWhite,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "⏹",
+                                    color = Color(0xFFF87171),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            if (tilawaState.isDownloadingModel) tilawaEngine.cancelDownload()
+                                            else tilawaEngine.stopListening()
+                                        }
+                                        .padding(horizontal = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Live Mistake / Skipped-Word Alert Banner (only if enabled in Settings)
+                    val alert = tilawaState.latestAlert
+                    if (voiceMistakesEnabled && alert != null) {
+                        val isSkip = alert.errorClass == "omitted_word" || alert.errorClass == "skipped_passage"
+                        val alertColor = if (isSkip) Color(0xFFF59E0B) else Color(0xFFEF4444)
+                        val alertVerse = verses.find { it.verseNumber == alert.ayah }
+                        val uthmaniWords = alertVerse?.uthmaniText?.trim()?.split(Regex("\\s+")) ?: emptyList()
+                        val wordText = uthmaniWords.getOrNull((alert.word - 1).coerceAtLeast(0)) ?: ""
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = CardSurface.copy(alpha = 0.97f),
+                            border = androidx.compose.foundation.BorderStroke(1.2.dp, alertColor.copy(alpha = 0.7f)),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .widthIn(max = 360.dp)
+                                .clickable { tilawaEngine.dismissLatestAlert() }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(alertColor)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${strings.voiceMistakeLabel(alert.errorClass)} • ${strings.verseNumberLabel(alert.ayah)}",
+                                        color = alertColor,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (wordText.isNotEmpty()) {
+                                        Text(
+                                            text = wordText,
+                                            color = PureWhite,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "✕",
+                                    color = SubtleText,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             // Floating Bookmark Bar when an Ayah is tapped (via Ayah number) or long-pressed
             AnimatedVisibility(
@@ -2031,9 +2314,16 @@ fun SettingsDialog(
     onFontSizeChange: (Float) -> Unit,
     autoScrollSpeed: Float,
     onAutoScrollSpeedChange: (Float) -> Unit,
+    voiceFollowEnabled: Boolean,
+    onVoiceFollowEnabledChange: (Boolean) -> Unit,
+    voiceMistakesEnabled: Boolean,
+    onVoiceMistakesEnabledChange: (Boolean) -> Unit,
+    tilawaEngine: TilawaRecitationEngine,
     repo: QuranRepository,
     onDismiss: () -> Unit
 ) {
+    val tilawaState by tilawaEngine.state.collectAsState()
+    LaunchedEffect(Unit) { tilawaEngine.refreshModelStatus() }
     var showTajweedGuide by remember { mutableStateOf(false) }
     val strings = LocalAppStrings.current
     val appDir = if (strings.isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -2550,6 +2840,193 @@ fun SettingsDialog(
                                         ) {
                                             Text(text = "+", color = PureWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                         }
+                                    }
+                                }
+                            }
+
+                            // --- SECTION 3.5: LOCAL AI VOICE RECITATION TRACKING (TILAWA V2 FULL) ---
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(sectionCardShape)
+                                    .background(PillBackground)
+                                    .border(1.dp, CardBorder, sectionCardShape)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = strings.voiceSectionTitle,
+                                    color = EmeraldAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                // Toggle 1: Voice-Driven Scrolling
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onVoiceFollowEnabledChange(!voiceFollowEnabled) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = strings.voiceFollowTitle,
+                                            color = PureWhite,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = strings.voiceFollowDesc,
+                                            color = SubtleText,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = voiceFollowEnabled,
+                                        onCheckedChange = onVoiceFollowEnabledChange,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = EmeraldAccent
+                                        )
+                                    )
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+
+                                // Toggle 2: Reading Mistake & Skipped Word Alerts
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onVoiceMistakesEnabledChange(!voiceMistakesEnabled) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = strings.voiceMistakesTitle,
+                                            color = PureWhite,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = strings.voiceMistakesDesc,
+                                            color = SubtleText,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = voiceMistakesEnabled,
+                                        onCheckedChange = onVoiceMistakesEnabledChange,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = EmeraldAccent
+                                        )
+                                    )
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+
+                                // Local Full Model Status & Download Card
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = strings.voiceModelTitle,
+                                                color = PureWhite,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (tilawaState.isModelDownloaded) {
+                                                Text(
+                                                    text = strings.voiceModelReady,
+                                                    color = EmeraldAccent,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            } else if (tilawaState.downloadError != null) {
+                                                Text(
+                                                    text = tilawaState.downloadError ?: "",
+                                                    color = Color(0xFFF87171),
+                                                    fontSize = 11.5.sp
+                                                )
+                                            }
+                                        }
+
+                                        if (tilawaState.isModelDownloaded) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(pillShape)
+                                                    .background(Color(0xFFEF4444).copy(alpha = 0.14f))
+                                                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.4f), pillShape)
+                                                    .clickable { tilawaEngine.deleteModel() }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = strings.voiceModelDeleteBtn,
+                                                    color = Color(0xFFF87171),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        } else if (tilawaState.isDownloadingModel) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(pillShape)
+                                                    .background(CardSurface)
+                                                    .border(1.dp, CardBorder, pillShape)
+                                                    .clickable { tilawaEngine.cancelDownload() }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = strings.voiceModelCancelBtn,
+                                                    color = SubtleText,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(pillShape)
+                                                    .background(EmeraldAccent.copy(alpha = 0.2f))
+                                                    .border(1.dp, EmeraldAccent, pillShape)
+                                                    .clickable { tilawaEngine.downloadFullModel() }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = strings.voiceModelDownloadBtn,
+                                                    color = EmeraldAccent,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (tilawaState.isDownloadingModel) {
+                                        val pct = (tilawaState.downloadProgress * 100).toInt().coerceIn(0, 100)
+                                        Text(
+                                            text = strings.voiceModelDownloading(pct),
+                                            color = EmeraldAccent,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { tilawaState.downloadProgress.coerceIn(0f, 1f) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(999.dp)),
+                                            color = EmeraldAccent,
+                                            trackColor = CardBorder
+                                        )
                                     }
                                 }
                             }

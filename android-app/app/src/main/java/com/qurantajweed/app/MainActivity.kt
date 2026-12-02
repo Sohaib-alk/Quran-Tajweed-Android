@@ -1,6 +1,8 @@
 package com.qurantajweed.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.hardware.display.DisplayManager
@@ -15,6 +17,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +38,33 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
 
     private lateinit var repo: QuranRepository
+    private lateinit var tilawaEngine: TilawaRecitationEngine
     private var displayListener: DisplayManager.DisplayListener? = null
     private var lastBackPressTime = 0L
+    private var pendingMicPermissionAction: (() -> Unit)? = null
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingMicPermissionAction
+        pendingMicPermissionAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            val lang = AppLanguage.fromCode(repo.getAppLanguage())
+            val msg = if (resolveIsArabic(lang)) ArabicStrings.voiceMicPermissionRequired else EnglishStrings.voiceMicPermissionRequired
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun requestMicPermissionAndRun(onGranted: () -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            onGranted()
+        } else {
+            pendingMicPermissionAction = onGranted
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     // Observable state for Compose
     private var cutoutPaddingState by mutableStateOf(CameraCutoutPadding())
@@ -63,6 +92,7 @@ class MainActivity : ComponentActivity() {
         applyFullScreen()
 
         repo = QuranRepository(applicationContext)
+        tilawaEngine = TilawaRecitationEngine(applicationContext)
 
         // Listen for WindowInsets / DisplayCutout changes
         window.decorView.setOnApplyWindowInsetsListener { v, insets ->
@@ -140,6 +170,8 @@ class MainActivity : ComponentActivity() {
 
             var showSettingsDialog by remember { mutableStateOf(false) }
             var autoScrollSpeed by remember { mutableFloatStateOf(repo.getAutoScrollSpeed()) }
+            var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled()) }
+            var voiceMistakesEnabled by remember { mutableStateOf(repo.isVoiceMistakesEnabled()) }
 
             val themeColors = remember(currentTheme) { getThemeColors(currentTheme) }
 
@@ -260,10 +292,17 @@ class MainActivity : ComponentActivity() {
                                 lastRead = Pair(surahId, verseNum)
                             },
                             onBackToHome = {
+                                tilawaEngine.stopListening()
                                 activeSurahIdState = 0
                             },
                             onOpenSettings = {
                                 showSettingsDialog = true
+                            },
+                            tilawaEngine = tilawaEngine,
+                            voiceFollowEnabled = voiceFollowEnabled,
+                            voiceMistakesEnabled = voiceMistakesEnabled,
+                            onRequestMicPermission = { onGranted ->
+                                requestMicPermissionAndRun(onGranted)
                             }
                         )
                     }
@@ -295,6 +334,18 @@ class MainActivity : ComponentActivity() {
                                 autoScrollSpeed = newSpeed
                                 repo.saveAutoScrollSpeed(newSpeed)
                             },
+                            voiceFollowEnabled = voiceFollowEnabled,
+                            onVoiceFollowEnabledChange = { enabled ->
+                                voiceFollowEnabled = enabled
+                                repo.saveVoiceFollowEnabled(enabled)
+                                if (!enabled) tilawaEngine.stopListening()
+                            },
+                            voiceMistakesEnabled = voiceMistakesEnabled,
+                            onVoiceMistakesEnabledChange = { enabled ->
+                                voiceMistakesEnabled = enabled
+                                repo.saveVoiceMistakesEnabled(enabled)
+                            },
+                            tilawaEngine = tilawaEngine,
                             repo = repo,
                             onDismiss = {
                                 showSettingsDialog = false
@@ -397,12 +448,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (::tilawaEngine.isInitialized) {
+            tilawaEngine.stopListening()
+        }
         if (::repo.isInitialized && activeSurahIdState in 1..114) {
             repo.commitLastReadPosition(activeSurahIdState, currentReadingVerseNumber)
         }
     }
 
     override fun onDestroy() {
+        if (::tilawaEngine.isInitialized) {
+            tilawaEngine.destroy()
+        }
         displayListener?.let { listener ->
             val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
             dm?.unregisterDisplayListener(listener)
