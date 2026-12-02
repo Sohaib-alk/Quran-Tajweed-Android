@@ -4,10 +4,16 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.LruCache
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class SurahInfo(
     val id: Int,
@@ -471,6 +477,93 @@ class QuranRepository(private val context: Context) {
     private fun saveBookmarksList(list: List<BookmarkEntry>) {
         val serialized = list.joinToString(";") { "${it.surahId},${it.verseNumber},${it.timestamp}" }
         prefs.edit().putString("bookmarks_v2", serialized).apply()
+    }
+
+    fun generateBackupFileName(): String {
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+        return "Quran-Tajweed_$stamp.xml"
+    }
+
+    fun exportReadingHistoryXml(appVersion: String = "2.4.0"): String {
+        val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val lastRead = getLastReadPosition()
+        val bookmarks = getBookmarks()
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        sb.append("<quran_tajweed_backup app=\"Quran Tajweed\" appArabic=\"القرآن الكريم بالتجويد الملون\" package=\"com.qurantajweed.app\" version=\"")
+            .append(escapeXmlAttr(appVersion))
+            .append("\" exportedAt=\"")
+            .append(escapeXmlAttr(exportedAt))
+            .append("\">\n")
+
+        if (lastRead != null) {
+            val sName = surahMap[lastRead.first]?.nameArabic ?: ""
+            sb.append("  <lastRead surah=\"").append(lastRead.first)
+                .append("\" surahName=\"").append(escapeXmlAttr(sName))
+                .append("\" verse=\"").append(lastRead.second).append("\" />\n")
+        }
+
+        sb.append("  <bookmarks count=\"").append(bookmarks.size).append("\">\n")
+        for (bm in bookmarks) {
+            val sName = surahMap[bm.surahId]?.nameArabic ?: ""
+            sb.append("    <bookmark surah=\"").append(bm.surahId)
+                .append("\" surahName=\"").append(escapeXmlAttr(sName))
+                .append("\" verse=\"").append(bm.verseNumber)
+                .append("\" timestamp=\"").append(bm.timestamp).append("\" />\n")
+        }
+        sb.append("  </bookmarks>\n")
+        sb.append("</quran_tajweed_backup>\n")
+        return sb.toString()
+    }
+
+    /** Restores lastRead and bookmarks from an exported XML backup. Returns (restoredLastRead, bookmarkCount). */
+    fun importReadingHistoryXml(xmlContent: String): Pair<Pair<Int, Int>?, Int> {
+        val parser = Xml.newPullParser()
+        parser.setInput(StringReader(xmlContent))
+        var restoredLastRead: Pair<Int, Int>? = null
+        val importedBookmarks = ArrayList<BookmarkEntry>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG) {
+                when (parser.name) {
+                    "lastRead" -> {
+                        val s = parser.getAttributeValue(null, "surah")?.toIntOrNull()
+                        val v = parser.getAttributeValue(null, "verse")?.toIntOrNull()
+                        if (s != null && v != null && s in 1..114 && v >= 1) {
+                            restoredLastRead = Pair(s, v)
+                        }
+                    }
+                    "bookmark" -> {
+                        val s = parser.getAttributeValue(null, "surah")?.toIntOrNull()
+                        val v = parser.getAttributeValue(null, "verse")?.toIntOrNull()
+                        val ts = parser.getAttributeValue(null, "timestamp")?.toLongOrNull() ?: System.currentTimeMillis()
+                        if (s != null && v != null && s in 1..114 && v >= 1) {
+                            importedBookmarks.add(BookmarkEntry(s, v, ts))
+                        }
+                    }
+                }
+            }
+            event = parser.next()
+        }
+
+        if (restoredLastRead != null) {
+            commitLastReadPosition(restoredLastRead.first, restoredLastRead.second)
+        }
+        if (importedBookmarks.isNotEmpty()) {
+            val merged = LinkedHashMap<String, BookmarkEntry>()
+            for (bm in importedBookmarks) merged[bm.verseKey] = bm
+            for (existing in getBookmarks()) merged.putIfAbsent(existing.verseKey, existing)
+            saveBookmarksList(merged.values.sortedByDescending { it.timestamp })
+        }
+        return Pair(restoredLastRead, importedBookmarks.size)
+    }
+
+    private fun escapeXmlAttr(value: String): String {
+        return value
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
     }
 
     companion object {

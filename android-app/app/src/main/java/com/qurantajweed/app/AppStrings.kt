@@ -137,7 +137,15 @@ data class AppStrings(
     val voiceLegendWrong: String,
     val directReciteBtn: String,
     val directReciteListening: String,
-    val directReciteStarting: String
+    val directReciteStarting: String,
+    val backupSectionTitle: String,
+    val backupSectionDesc: String,
+    val backupExportBtn: String,
+    val backupImportBtn: String,
+    val backupExportSuccessToast: String,
+    val backupExportErrorToast: String,
+    val backupImportSuccessToast: (Int) -> String,
+    val backupImportErrorToast: String
 ) {
     fun formatNumber(num: Int): String =
         if (isArabic) QuranRepository.toArabicDigits(num) else num.toString()
@@ -342,7 +350,15 @@ val ArabicStrings = AppStrings(
     voiceLegendWrong = "خطأ",
     directReciteBtn = "🎙 قراءة مباشرة",
     directReciteListening = "⏹ يستمع...",
-    directReciteStarting = "جاري التشغيل..."
+    directReciteStarting = "جاري التشغيل...",
+    backupSectionTitle = "سجل القراءة والنسخ الاحتياطي (XML)",
+    backupSectionDesc = "حمّل موضع آخر قراءة وجميع العلامات المرجعية كملف XML بتاريخ ووقت الحفظ، أو استعدها في أي وقت.",
+    backupExportBtn = "تحميل السجل (XML)",
+    backupImportBtn = "استعادة من XML",
+    backupExportSuccessToast = "تم حفظ سجل القراءة والعلامات المرجعية كملف XML بنجاح",
+    backupExportErrorToast = "تعذّر حفظ ملف XML",
+    backupImportSuccessToast = { count -> "تمت استعادة سجل القراءة (${QuranRepository.toArabicDigits(count)} علامة مرجعية)" },
+    backupImportErrorToast = "تعذّرت قراءة ملف XML أو أن الملف غير صالح"
 )
 
 val EnglishStrings = AppStrings(
@@ -519,7 +535,15 @@ val EnglishStrings = AppStrings(
     voiceLegendWrong = "Mistake",
     directReciteBtn = "🎙 Recite",
     directReciteListening = "⏹ Listening...",
-    directReciteStarting = "Starting..."
+    directReciteStarting = "Starting...",
+    backupSectionTitle = "Reading History Backup (XML)",
+    backupSectionDesc = "Export your last reading position and all bookmarks as a timestamped XML file, or restore a saved backup.",
+    backupExportBtn = "Export XML",
+    backupImportBtn = "Restore XML",
+    backupExportSuccessToast = "Reading history & bookmarks saved as XML",
+    backupExportErrorToast = "Failed to save XML backup",
+    backupImportSuccessToast = { count -> "Reading history restored ($count bookmarks)" },
+    backupImportErrorToast = "Invalid or unreadable XML backup file"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { ArabicStrings }

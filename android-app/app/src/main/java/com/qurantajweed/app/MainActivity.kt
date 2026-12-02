@@ -42,6 +42,42 @@ class MainActivity : ComponentActivity() {
     private var displayListener: DisplayManager.DisplayListener? = null
     private var lastBackPressTime = 0L
     private var pendingMicPermissionAction: (() -> Unit)? = null
+    private var onBackupRestoredCallback: (() -> Unit)? = null
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/xml")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val lang = AppLanguage.fromCode(repo.getAppLanguage())
+        val strings = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
+        try {
+            val xml = repo.exportReadingHistoryXml("2.4.0")
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(xml.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IllegalStateException("Cannot open output stream")
+            Toast.makeText(this, strings.backupExportSuccessToast, Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, strings.backupExportErrorToast, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val lang = AppLanguage.fromCode(repo.getAppLanguage())
+        val strings = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
+        try {
+            val xml = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: throw IllegalStateException("Cannot read file")
+            val (_, bmCount) = repo.importReadingHistoryXml(xml)
+            onBackupRestoredCallback?.invoke()
+            Toast.makeText(this, strings.backupImportSuccessToast(bmCount), Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, strings.backupImportErrorToast, Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -370,6 +406,16 @@ class MainActivity : ComponentActivity() {
                             onVoiceHighlightOpacityChange = { newOpacity ->
                                 voiceHighlightOpacity = newOpacity
                                 repo.saveVoiceHighlightOpacity(newOpacity)
+                            },
+                            onExportBackupXml = {
+                                exportBackupLauncher.launch(repo.generateBackupFileName())
+                            },
+                            onImportBackupXml = {
+                                onBackupRestoredCallback = {
+                                    lastRead = repo.getLastReadPosition()
+                                    bookmarks = repo.getBookmarks()
+                                }
+                                importBackupLauncher.launch(arrayOf("application/xml", "text/xml", "*/*"))
                             },
                             tilawaEngine = tilawaEngine,
                             repo = repo,

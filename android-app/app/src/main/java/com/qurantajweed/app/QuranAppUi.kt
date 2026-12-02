@@ -2400,6 +2400,8 @@ fun SettingsDialog(
     onVoiceMistakesEnabledChange: (Boolean) -> Unit,
     voiceHighlightOpacity: Float,
     onVoiceHighlightOpacityChange: (Float) -> Unit,
+    onExportBackupXml: () -> Unit,
+    onImportBackupXml: () -> Unit,
     tilawaEngine: TilawaRecitationEngine,
     repo: QuranRepository,
     onDismiss: () -> Unit
@@ -3250,6 +3252,71 @@ fun SettingsDialog(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            // --- SECTION 3.8: READING HISTORY & BOOKMARKS BACKUP (XML) ---
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(sectionCardShape)
+                                    .background(PillBackground.copy(alpha = 0.55f))
+                                    .border(1.dp, CardBorder, sectionCardShape)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = strings.backupSectionTitle,
+                                    color = EmeraldAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = strings.backupSectionDesc,
+                                    color = SubtleText,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(pillShape)
+                                            .background(EmeraldAccent.copy(alpha = 0.18f))
+                                            .border(1.dp, EmeraldAccent, pillShape)
+                                            .clickable { onExportBackupXml() }
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = strings.backupExportBtn,
+                                            color = EmeraldAccent,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(pillShape)
+                                            .background(CardSurface)
+                                            .border(1.dp, PillBorder, pillShape)
+                                            .clickable { onImportBackupXml() }
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = strings.backupImportBtn,
+                                            color = PureWhite,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
                                 }
                             }

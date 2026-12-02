@@ -3,7 +3,7 @@
 > **100% Offline • On-Device AI Voice Tracking (Tilawa v2 Full) • FOSS (MIT) • Material 3 • 604 Madinah Mushaf Fonts • Arabic & English (RTL / LTR)**
 
 - **Package ID:** `com.qurantajweed.app`
-- **Version:** `2.3.0` (`versionCode: 11`)
+- **Version:** `2.4.0` (`versionCode: 12`)
 - **Min SDK:** Android 8.0 (API 26) • **Target SDK:** Android 15 (API 35)
 - **License:** [MIT](./LICENSE)
 - **FOSS Store Metadata:** Full [Fastlane Metadata](./fastlane/metadata/android) & [`.fdroid.yml`](./.fdroid.yml) included for **Obtainium**, **Neo Store**, **Droid-ify**, **Orion**, **IzzyOnDroid**, and **F-Droid**.
@@ -37,7 +37,7 @@
 
 ### التحميل والتثبيت
 يمكنك تحميل ملف التطبيق من صفحة [الإصدارات (**Releases**)](../../releases/latest) أو إضافته في متاجر التطبيقات مفتوحة المصدر (مثل Obtainium / Neo Store / Orion):
-- آخر إصدار: **[صفحة الإصدارات (Releases)](../../releases/latest)** (`v2.3.0` • مضغوط ومحسن بـ R8)
+- آخر إصدار: **[صفحة الإصدارات (Releases)](../../releases/latest)** (`v2.4.0` • مضغوط ومحسن بـ R8)
 
 ### البناء من المصدر
 يتطلب JDK 17 أو أحدث وAndroid SDK 35.
@@ -68,7 +68,7 @@ An open-source, **100% offline** Android application (**Quran Tajweed**) for rea
 
 ### Download & Install
 Download the APK directly from the **[Releases](../../releases/latest)** tab or add this repository URL to **Obtainium / Neo Store / Orion**:
-- Latest APK: **[Releases](../../releases/latest)** (`v2.3.0` • R8-shrunk release build)
+- Latest APK: **[Releases](../../releases/latest)** (`v2.4.0` • R8-shrunk release build)
 
 ### Build from Source
 Requires JDK 17 or newer and Android SDK 35.
