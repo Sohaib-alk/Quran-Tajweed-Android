@@ -1858,8 +1858,9 @@ fun ContinuousReaderScreen(
 
 
 
-            // Floating Live Voice Status & Mistake Alert Banner (visible while listening, downloading, or on error)
-            val showVoiceOverlay = voiceFollowEnabled && (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel || tilawaState.engineError != null || (voiceMistakesEnabled && tilawaState.latestAlert != null))
+            // Minimal top pill ONLY while loading/downloading or on error — zero banners while reading!
+            val hasVoiceError = tilawaState.engineError != null && !tilawaState.isListening
+            val showVoiceOverlay = voiceFollowEnabled && (tilawaState.isInitializing || tilawaState.isDownloadingModel || hasVoiceError)
             AnimatedVisibility(
                 visible = showVoiceOverlay,
                 enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
@@ -1873,129 +1874,48 @@ fun ContinuousReaderScreen(
                     )
             ) {
                 val strings = LocalAppStrings.current
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                val borderCol = if (hasVoiceError) Color(0xFFEF4444).copy(alpha = 0.7f) else EmeraldAccent.copy(alpha = 0.55f)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = CardSurface.copy(alpha = 0.95f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, borderCol),
+                    shadowElevation = 6.dp
                 ) {
-                    // Compact Live Listening Pill (shows current tracked Ayah + Word, or error)
-                    if (tilawaState.isListening || tilawaState.isInitializing || tilawaState.isDownloadingModel || tilawaState.engineError != null) {
-                        val activePos = tilawaState.activeWord?.takeIf { it.surah == surahId }
-                        val activeWordText = if (activePos != null) {
-                            val v = verses.find { it.verseNumber == activePos.ayah }
-                            val uw = v?.uthmaniText?.trim()?.split(Regex("\\s+")) ?: emptyList()
-                            uw.getOrNull((activePos.word - 1).coerceAtLeast(0)) ?: ""
-                        } else ""
-                        val hasErr = tilawaState.engineError != null && !tilawaState.isListening
-                        val borderCol = if (hasErr) Color(0xFFEF4444).copy(alpha = 0.7f) else EmeraldAccent.copy(alpha = 0.55f)
-
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = CardSurface.copy(alpha = 0.95f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, borderCol),
-                            shadowElevation = 6.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size((8f + tilawaState.micLevel * 5f).dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                hasErr -> Color(0xFFEF4444)
-                                                tilawaState.isListening -> EmeraldAccent
-                                                else -> GoldAccent
-                                            }
-                                        )
-                                )
-                                Text(
-                                    text = when {
-                                        hasErr -> tilawaState.engineError ?: ""
-                                        tilawaState.isDownloadingModel -> strings.voiceModelDownloading((tilawaState.downloadProgress * 100).toInt())
-                                        tilawaState.isInitializing -> strings.voiceInitializing
-                                        activePos != null && activeWordText.isNotEmpty() -> "${strings.voiceTrackingAyah(activePos.ayah)} • $activeWordText"
-                                        activePos != null -> strings.voiceTrackingAyah(activePos.ayah)
-                                        else -> strings.voiceListening
-                                    },
-                                    color = if (hasErr) Color(0xFFF87171) else PureWhite,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "⏹",
-                                    color = Color(0xFFF87171),
-                                    fontSize = 13.sp,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            if (tilawaState.isDownloadingModel) tilawaEngine.cancelDownload()
-                                            else tilawaEngine.stopListening()
-                                        }
-                                        .padding(horizontal = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Live Mistake / Skipped-Word Alert Banner (only if enabled in Settings)
-                    val alert = tilawaState.latestAlert
-                    if (voiceMistakesEnabled && alert != null) {
-                        val isSkip = alert.errorClass == "omitted_word" || alert.errorClass == "skipped_passage"
-                        val alertColor = if (isSkip) Color(0xFFF59E0B) else Color(0xFFEF4444)
-                        val alertVerse = verses.find { it.verseNumber == alert.ayah }
-                        val uthmaniWords = alertVerse?.uthmaniText?.trim()?.split(Regex("\\s+")) ?: emptyList()
-                        val wordText = uthmaniWords.getOrNull((alert.word - 1).coerceAtLeast(0)) ?: ""
-
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = CardSurface.copy(alpha = 0.97f),
-                            border = androidx.compose.foundation.BorderStroke(1.2.dp, alertColor.copy(alpha = 0.7f)),
-                            shadowElevation = 8.dp,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .widthIn(max = 360.dp)
-                                .clickable { tilawaEngine.dismissLatestAlert() }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(alertColor)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${strings.voiceMistakeLabel(alert.errorClass)} • ${strings.verseNumberLabel(alert.ayah)}",
-                                        color = alertColor,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (wordText.isNotEmpty()) {
-                                        Text(
-                                            text = wordText,
-                                            color = PureWhite,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(if (hasVoiceError) Color(0xFFEF4444) else GoldAccent)
+                        )
+                        Text(
+                            text = when {
+                                hasVoiceError -> tilawaState.engineError ?: ""
+                                tilawaState.isDownloadingModel -> strings.voiceModelDownloading((tilawaState.downloadProgress * 100).toInt())
+                                else -> strings.voiceInitializing
+                            },
+                            color = if (hasVoiceError) Color(0xFFF87171) else PureWhite,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "✕",
+                            color = SubtleText,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    if (tilawaState.isDownloadingModel) tilawaEngine.cancelDownload()
+                                    else tilawaEngine.stopListening()
                                 }
-                                Text(
-                                    text = "✕",
-                                    color = SubtleText,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
+                                .padding(horizontal = 4.dp)
+                        )
                     }
                 }
             }
