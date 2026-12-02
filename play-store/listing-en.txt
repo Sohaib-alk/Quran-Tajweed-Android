@@ -1,0 +1,38 @@
+=== App name (max 30) ===
+Quran Tajweed - Color Mushaf
+
+=== Short description (max 80) ===
+Color-coded Tajweed Quran (Madinah Mushaf) with voice recitation tracking
+
+=== Full description (max 4000) ===
+Quran Tajweed is a free app for reading the Holy Quran in the Madinah Mushaf script (King Fahd Complex, all 604 pages), with accurate color-coded Tajweed rules and voice recitation tracking to help you memorize and review.
+
+◆ Color-coded Tajweed Mushaf
+• Tajweed rules highlighted in clear colors, with an interactive color guide.
+• Switch to a plain single-color Mushaf at any time.
+• Original Madinah Mushaf fonts for every page.
+
+◆ Voice recitation tracking
+• Recite aloud and the app follows your position word by word.
+• Flags wrong, substituted or skipped words and keeps the mark until you fix it.
+• Go back and correct yourself, and the mark is cleared automatically.
+• All speech processing runs on your device. Your voice is never recorded, stored or sent anywhere.
+
+◆ Comfortable reading
+• Smooth continuous scrolling with automatic save of your last position.
+• Four themes: OLED Black, Dark, Warm Sepia and Daylight White.
+• Adjustable font size with live preview.
+• Auto-scroll with adjustable speed.
+
+◆ Handy tools
+• Surah index with search by name, page number or verse key (e.g. 2:255).
+• Bookmarks.
+• Friday reminder to read Surah Al-Kahf.
+• Full Arabic and English interface that follows your device language.
+
+◆ Privacy first
+• No ads, no tracking, no account.
+• Reading works completely offline.
+• Internet is used only once, if you choose to download the recitation model.
+
+Open source. May Allah make it beneficial.

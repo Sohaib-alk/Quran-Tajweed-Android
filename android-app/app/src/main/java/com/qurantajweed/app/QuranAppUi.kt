@@ -3595,8 +3595,8 @@ fun SettingsDialog(
                                 )
                             }
 
-                            // --- SECTION 5: SUPPORT (BuyMeACoffee at the very bottom, neat & simple) ---
-                            Row(
+                            // --- SECTION 5: SUPPORT (BuyMeACoffee at the very bottom, neat & simple; not in Google Play builds) ---
+                            if (BuildConfig.SHOW_DONATION) Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(sectionCardShape)

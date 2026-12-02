@@ -14,16 +14,18 @@ def isBundleBuild = gradle.startParameter.taskNames.any { it.toLowerCase().conta
 
 android {
     namespace 'com.qurantajweed.app'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.qurantajweed.app"
         minSdk 26
-        targetSdk 35
-        versionCode 17
-        versionName "2.6.1"
+        targetSdk 36
+        versionCode 18
+        versionName "2.6.2"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Google Play (AAB) builds hide the external donation link (Play payments policy); GitHub APKs keep it.
+        buildConfigField "boolean", "SHOW_DONATION", isBundleBuild ? "false" : "true"
         if (isBundleBuild) {
             ndk {
                 abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -82,6 +84,7 @@ android {
 
     buildFeatures {
         compose true
+        buildConfig true
     }
 
     packaging {

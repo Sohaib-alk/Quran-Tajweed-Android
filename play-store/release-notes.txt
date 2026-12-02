@@ -1,0 +1,12 @@
+<ar>
+الإصدار الأول على Google Play:
+• مصحف التجويد الملوّن برسم مصحف المدينة
+• تتبّع التلاوة بالصوت مع كشف الأخطاء وتبديل الكلمات
+• إزالة علامة الخطأ تلقائيًا عند التصحيح
+</ar>
+<en-US>
+First release on Google Play:
+• Color-coded Tajweed Madinah Mushaf
+• Voice recitation tracking with mistake and word-substitution detection
+• Mistake marks clear automatically when you correct yourself
+</en-US>
