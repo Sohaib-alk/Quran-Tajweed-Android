@@ -173,7 +173,7 @@ class MainActivity : ComponentActivity() {
 
             var showSettingsDialog by remember { mutableStateOf(false) }
             var autoScrollSpeed by remember { mutableFloatStateOf(repo.getAutoScrollSpeed()) }
-            var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled()) }
+            var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled() && tilawaEngine.isModelReady()) }
             var voiceMistakesEnabled by remember { mutableStateOf(repo.isVoiceMistakesEnabled()) }
 
             val themeColors = remember(currentTheme) { getThemeColors(currentTheme) }

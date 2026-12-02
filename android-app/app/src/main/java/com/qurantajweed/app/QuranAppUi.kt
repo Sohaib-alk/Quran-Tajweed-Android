@@ -2501,10 +2501,10 @@ fun SettingsDialog(
                                             Text(
                                                 text = label,
                                                 color = if (selected) EmeraldAccent else PureWhite,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                fontSize = 12.sp,
+                                                lineHeight = 16.sp,
+                                                textAlign = TextAlign.Center,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                             )
                                         }
                                     }
@@ -2563,9 +2563,8 @@ fun SettingsDialog(
                                                         text = strings.themeTitle(theme),
                                                         color = if (isSelected) EmeraldAccent else PureWhite,
                                                         fontSize = 12.5.sp,
+                                                        lineHeight = 16.sp,
                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 }
@@ -2592,21 +2591,21 @@ fun SettingsDialog(
                                     fontWeight = FontWeight.Bold
                                 )
 
-                                // Tajweed vs Standard segmented control
-                                Row(
+                                // Tajweed vs Standard mode cards (full-width stacked so text never clips)
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     @Composable
                                     fun ModeOption(
                                         selected: Boolean,
                                         title: String,
                                         desc: String,
-                                        onClick: () -> Unit,
-                                        modifier: Modifier
+                                        onClick: () -> Unit
                                     ) {
-                                        Column(
-                                            modifier = modifier
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
                                                 .clip(pillShape)
                                                 .background(if (selected) EmeraldAccent.copy(alpha = 0.14f) else CardSurface)
                                                 .border(
@@ -2615,24 +2614,49 @@ fun SettingsDialog(
                                                     shape = pillShape
                                                 )
                                                 .clickable(onClick = onClick)
-                                                .padding(horizontal = 10.dp, vertical = 9.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Text(
-                                                text = title,
-                                                color = if (selected) EmeraldAccent else PureWhite,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = desc,
-                                                color = SubtleText,
-                                                fontSize = 10.5.sp,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (selected) EmeraldAccent else Color.Transparent)
+                                                    .border(
+                                                        width = 1.5.dp,
+                                                        color = if (selected) EmeraldAccent else SubtleText.copy(alpha = 0.5f),
+                                                        shape = CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(7.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.White)
+                                                    )
+                                                }
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = title,
+                                                    color = if (selected) EmeraldAccent else PureWhite,
+                                                    fontSize = 13.5.sp,
+                                                    lineHeight = 18.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = desc,
+                                                    color = SubtleText,
+                                                    fontSize = 11.5.sp,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
                                         }
                                     }
 
@@ -2640,66 +2664,64 @@ fun SettingsDialog(
                                         selected = isTajweedEnabled,
                                         title = strings.tajweedModeTitle,
                                         desc = strings.tajweedModeDesc,
-                                        onClick = { onTajweedEnabledChange(true) },
-                                        modifier = Modifier.weight(1f)
+                                        onClick = { onTajweedEnabledChange(true) }
                                     )
                                     ModeOption(
                                         selected = !isTajweedEnabled,
                                         title = strings.normalModeTitle,
                                         desc = strings.normalModeDesc,
-                                        onClick = { onTajweedEnabledChange(false) },
-                                        modifier = Modifier.weight(1f)
+                                        onClick = { onTajweedEnabledChange(false) }
                                     )
                                 }
 
-                                // Tajweed Guide row
+                                // Tajweed Guide card button (clean two-row layout, zero cramping)
                                 if (isTajweedEnabled) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(pillShape)
-                                            .background(EmeraldAccent.copy(alpha = 0.09f))
-                                            .border(1.dp, EmeraldAccent.copy(alpha = 0.30f), pillShape)
+                                            .background(CardSurface)
+                                            .border(1.dp, EmeraldAccent.copy(alpha = 0.35f), pillShape)
                                             .clickable { showTajweedGuide = true }
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Row(
+                                            modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(text = "🎨", fontSize = 14.sp)
                                             Text(
                                                 text = strings.tajweedGuideButton,
+                                                color = PureWhite,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = strings.viewArrow,
                                                 color = EmeraldAccent,
-                                                fontSize = 12.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             val previewDots = listOf(
                                                 Color(0xFFE30000), Color(0xFFFF8E3B), Color(0xFFFF5E8E),
-                                                Color(0xFF26B55D), Color(0xFF3C84D5), Color(0xFF00DEFF)
+                                                Color(0xFF26B55D), Color(0xFF3C84D5), Color(0xFF00DEFF),
+                                                Color(0xFF9D9999)
                                             )
                                             for (dotColor in previewDots) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(7.dp)
+                                                        .size(9.dp)
                                                         .clip(CircleShape)
                                                         .background(dotColor)
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = strings.viewArrow,
-                                                color = EmeraldAccent,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
                                         }
                                     }
                                 }
@@ -2870,7 +2892,7 @@ fun SettingsDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(sectionCardShape)
-                                    .background(PillBackground)
+                                    .background(PillBackground.copy(alpha = 0.55f))
                                     .border(1.dp, CardBorder, sectionCardShape)
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2882,31 +2904,173 @@ fun SettingsDialog(
                                     fontWeight = FontWeight.Bold
                                 )
 
-                                // Toggle 1: Voice-Driven Scrolling
+                                // 1. Offline Local Model Status & Download Card (clearly explains offline recitation tracking)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(pillShape)
+                                        .background(CardSurface)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (tilawaState.isModelDownloaded) EmeraldAccent.copy(alpha = 0.45f) else CardBorder,
+                                            shape = pillShape
+                                        )
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = strings.voiceModelTitle,
+                                        color = PureWhite,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (tilawaState.isModelDownloaded) strings.voiceModelReady else strings.voiceModelOfflineDesc,
+                                        color = if (tilawaState.isModelDownloaded) EmeraldAccent else SubtleText,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp
+                                    )
+
+                                    if (tilawaState.downloadError != null && !tilawaState.isDownloadingModel && !tilawaState.isModelDownloaded) {
+                                        val friendlyErr = if (tilawaState.downloadError == "NO_INTERNET") {
+                                            strings.voiceNoInternetError
+                                        } else {
+                                            strings.voiceDownloadFailedError
+                                        }
+                                        Text(
+                                            text = friendlyErr,
+                                            color = Color(0xFFF87171),
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+
+                                    if (tilawaState.isDownloadingModel) {
+                                        val pct = (tilawaState.downloadProgress * 100).toInt().coerceIn(0, 100)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = strings.voiceModelDownloading(pct),
+                                                color = EmeraldAccent,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(pillShape)
+                                                    .background(PillBackground)
+                                                    .border(1.dp, CardBorder, pillShape)
+                                                    .clickable { tilawaEngine.cancelDownload() }
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                            ) {
+                                                Text(
+                                                    text = strings.voiceModelCancelBtn,
+                                                    color = SubtleText,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { tilawaState.downloadProgress.coerceIn(0f, 1f) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(999.dp)),
+                                            color = EmeraldAccent,
+                                            trackColor = CardBorder
+                                        )
+                                    } else if (tilawaState.isModelDownloaded) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(pillShape)
+                                                    .background(Color(0xFFEF4444).copy(alpha = 0.14f))
+                                                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.4f), pillShape)
+                                                    .clickable {
+                                                        tilawaEngine.deleteModel()
+                                                        onVoiceFollowEnabledChange(false)
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = strings.voiceModelDeleteBtn,
+                                                    color = Color(0xFFF87171),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(pillShape)
+                                                .background(EmeraldAccent.copy(alpha = 0.18f))
+                                                .border(1.dp, EmeraldAccent, pillShape)
+                                                .clickable {
+                                                    tilawaEngine.downloadFullModel { ok ->
+                                                        if (ok) {
+                                                            onVoiceFollowEnabledChange(true)
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = strings.voiceModelDownloadBtn,
+                                                color = EmeraldAccent,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+
+                                // 2. Toggle 1: Voice-Driven Scrolling (only enabled once model is downloaded; auto-enabled on download)
+                                val canToggleVoice = tilawaState.isModelDownloaded
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onVoiceFollowEnabledChange(!voiceFollowEnabled) },
+                                        .clickable(enabled = canToggleVoice) {
+                                            onVoiceFollowEnabledChange(!voiceFollowEnabled)
+                                        },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = strings.voiceFollowTitle,
-                                            color = PureWhite,
+                                            color = if (canToggleVoice) PureWhite else SubtleText,
                                             fontSize = 13.5.sp,
+                                            lineHeight = 18.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            text = strings.voiceFollowDesc,
+                                            text = if (canToggleVoice) strings.voiceFollowDesc else strings.voiceModelRequiredHint,
                                             color = SubtleText,
                                             fontSize = 11.5.sp,
                                             lineHeight = 16.sp
                                         )
                                     }
                                     Switch(
-                                        checked = voiceFollowEnabled,
-                                        onCheckedChange = onVoiceFollowEnabledChange,
+                                        checked = canToggleVoice && voiceFollowEnabled,
+                                        enabled = canToggleVoice,
+                                        onCheckedChange = { checked ->
+                                            if (canToggleVoice) onVoiceFollowEnabledChange(checked)
+                                        },
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = Color.White,
                                             checkedTrackColor = EmeraldAccent
@@ -2916,19 +3080,23 @@ fun SettingsDialog(
 
                                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
 
-                                // Toggle 2: Reading Mistake & Skipped Word Alerts
+                                // 3. Toggle 2: Reading Mistake & Skipped Word Alerts (default OFF)
+                                val canToggleMistakes = tilawaState.isModelDownloaded && voiceFollowEnabled
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onVoiceMistakesEnabledChange(!voiceMistakesEnabled) },
+                                        .clickable(enabled = canToggleMistakes) {
+                                            onVoiceMistakesEnabledChange(!voiceMistakesEnabled)
+                                        },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = strings.voiceMistakesTitle,
-                                            color = PureWhite,
+                                            color = if (canToggleMistakes) PureWhite else SubtleText,
                                             fontSize = 13.5.sp,
+                                            lineHeight = 18.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
@@ -2939,116 +3107,16 @@ fun SettingsDialog(
                                         )
                                     }
                                     Switch(
-                                        checked = voiceMistakesEnabled,
-                                        onCheckedChange = onVoiceMistakesEnabledChange,
+                                        checked = canToggleMistakes && voiceMistakesEnabled,
+                                        enabled = canToggleMistakes,
+                                        onCheckedChange = { checked ->
+                                            if (canToggleMistakes) onVoiceMistakesEnabledChange(checked)
+                                        },
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = Color.White,
                                             checkedTrackColor = EmeraldAccent
                                         )
                                     )
-                                }
-
-                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
-
-                                // Local Full Model Status & Download Card
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = strings.voiceModelTitle,
-                                                color = PureWhite,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            if (tilawaState.isModelDownloaded) {
-                                                Text(
-                                                    text = strings.voiceModelReady,
-                                                    color = EmeraldAccent,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            } else if (tilawaState.downloadError != null) {
-                                                Text(
-                                                    text = tilawaState.downloadError ?: "",
-                                                    color = Color(0xFFF87171),
-                                                    fontSize = 11.5.sp
-                                                )
-                                            }
-                                        }
-
-                                        if (tilawaState.isModelDownloaded) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(pillShape)
-                                                    .background(Color(0xFFEF4444).copy(alpha = 0.14f))
-                                                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.4f), pillShape)
-                                                    .clickable { tilawaEngine.deleteModel() }
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = strings.voiceModelDeleteBtn,
-                                                    color = Color(0xFFF87171),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        } else if (tilawaState.isDownloadingModel) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(pillShape)
-                                                    .background(CardSurface)
-                                                    .border(1.dp, CardBorder, pillShape)
-                                                    .clickable { tilawaEngine.cancelDownload() }
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = strings.voiceModelCancelBtn,
-                                                    color = SubtleText,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(pillShape)
-                                                    .background(EmeraldAccent.copy(alpha = 0.2f))
-                                                    .border(1.dp, EmeraldAccent, pillShape)
-                                                    .clickable { tilawaEngine.downloadFullModel() }
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = strings.voiceModelDownloadBtn,
-                                                    color = EmeraldAccent,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (tilawaState.isDownloadingModel) {
-                                        val pct = (tilawaState.downloadProgress * 100).toInt().coerceIn(0, 100)
-                                        Text(
-                                            text = strings.voiceModelDownloading(pct),
-                                            color = EmeraldAccent,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        LinearProgressIndicator(
-                                            progress = { tilawaState.downloadProgress.coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp)),
-                                            color = EmeraldAccent,
-                                            trackColor = CardBorder
-                                        )
-                                    }
                                 }
                             }
 

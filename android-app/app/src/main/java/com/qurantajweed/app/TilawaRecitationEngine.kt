@@ -37,8 +37,13 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -214,11 +219,17 @@ class TilawaRecitationEngine(private val appContext: Context) {
             } catch (e: Exception) {
                 Log.e(TAG, "Model download failed", e)
                 partFile.delete()
+                val isNoNet = e is UnknownHostException ||
+                    e is ConnectException ||
+                    e is NoRouteToHostException ||
+                    e is SocketTimeoutException ||
+                    e is SocketException
+                val errKey = if (isNoNet) "NO_INTERNET" else (e.message ?: "DOWNLOAD_FAILED")
                 _state.update {
                     it.copy(
                         isDownloadingModel = false,
                         downloadProgress = 0f,
-                        downloadError = e.message ?: "Download failed"
+                        downloadError = errKey
                     )
                 }
                 mainHandler.post { onComplete?.invoke(false) }

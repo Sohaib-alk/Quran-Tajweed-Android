@@ -387,7 +387,7 @@ class QuranRepository(private val context: Context) {
     }
 
     fun isVoiceMistakesEnabled(): Boolean {
-        return prefs.getBoolean("voice_mistakes_enabled", true)
+        return prefs.getBoolean("voice_mistakes_enabled", false)
     }
 
     fun saveVoiceMistakesEnabled(enabled: Boolean) {
