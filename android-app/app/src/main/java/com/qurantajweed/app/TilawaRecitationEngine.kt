@@ -405,7 +405,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
                             200,
                             "OK",
                             headers,
-                            GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
+                            GZIPInputStream(appContext.assets.open("tilawa/ref-v3.bin"))
                         )
                         else -> WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, ByteArrayInputStream(ByteArray(0)))
                     }
@@ -520,14 +520,14 @@ class TilawaRecitationEngine(private val appContext: Context) {
         @JavascriptInterface
         fun getRefChunkCount(): Int {
             return try {
-                val text = cachedRefText ?: GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
+                val text = cachedRefText ?: GZIPInputStream(appContext.assets.open("tilawa/ref-v3.bin"))
                     .bufferedReader(Charsets.UTF_8)
                     .use { it.readText() }
                     .also { cachedRefText = it }
                 val chunkSize = 256 * 1024
                 (text.length + chunkSize - 1) / chunkSize
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to open ref-v3.json.gz", e)
+                Log.e(TAG, "Failed to open ref-v3.bin", e)
                 0
             }
         }
