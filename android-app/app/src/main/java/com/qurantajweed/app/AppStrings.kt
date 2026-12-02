@@ -134,7 +134,10 @@ data class AppStrings(
     val voiceHighlightOpacityTitle: String,
     val voiceLegendTrack: String,
     val voiceLegendSkip: String,
-    val voiceLegendWrong: String
+    val voiceLegendWrong: String,
+    val directReciteBtn: String,
+    val directReciteListening: String,
+    val directReciteStarting: String
 ) {
     fun formatNumber(num: Int): String =
         if (isArabic) QuranRepository.toArabicDigits(num) else num.toString()
@@ -184,8 +187,8 @@ val ArabicStrings = AppStrings(
     surahTitlePrefix = { name -> "سورة $name" },
     meccanLabel = "مكية",
     medinanLabel = "مدنية",
-    versesAndPageMeta = { count, page ->
-        "آياتها: ${QuranRepository.toArabicDigits(count)} • ص ${QuranRepository.toArabicDigits(page)}"
+    versesAndPageMeta = { count, _ ->
+        "آياتها: ${QuranRepository.toArabicDigits(count)}"
     },
     pageShort = { page -> "ص ${QuranRepository.toArabicDigits(page)}" },
     matchingSurahsTitle = { count -> "السور المطابقة (${QuranRepository.toArabicDigits(count)})" },
@@ -336,7 +339,10 @@ val ArabicStrings = AppStrings(
     voiceHighlightOpacityTitle = "شفافية التظليل (المتتبع والأخطاء)",
     voiceLegendTrack = "موضع القراءة",
     voiceLegendSkip = "تجاوز",
-    voiceLegendWrong = "خطأ"
+    voiceLegendWrong = "خطأ",
+    directReciteBtn = "🎙 قراءة مباشرة",
+    directReciteListening = "⏹ يستمع...",
+    directReciteStarting = "جاري التشغيل..."
 )
 
 val EnglishStrings = AppStrings(
@@ -356,7 +362,7 @@ val EnglishStrings = AppStrings(
     surahTitlePrefix = { name -> name },
     meccanLabel = "Meccan",
     medinanLabel = "Medinan",
-    versesAndPageMeta = { count, page -> "$count Ayahs • p. $page" },
+    versesAndPageMeta = { count, _ -> "$count Ayahs" },
     pageShort = { page -> "p. $page" },
     matchingSurahsTitle = { count -> "Matching Surahs ($count)" },
     matchingVersesTitle = { count, capped -> "Matching Ayahs ($count${if (capped) "+" else ""})" },
@@ -510,7 +516,10 @@ val EnglishStrings = AppStrings(
     voiceHighlightOpacityTitle = "Highlight Opacity (Tracker & Alerts)",
     voiceLegendTrack = "Reading",
     voiceLegendSkip = "Skipped",
-    voiceLegendWrong = "Mistake"
+    voiceLegendWrong = "Mistake",
+    directReciteBtn = "🎙 Recite",
+    directReciteListening = "⏹ Listening...",
+    directReciteStarting = "Starting..."
 )
 
 val LocalAppStrings = staticCompositionLocalOf { ArabicStrings }

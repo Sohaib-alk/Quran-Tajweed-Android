@@ -178,10 +178,24 @@ fun HomeScreen(
     cutout: CameraCutoutPadding,
     lastRead: Pair<Int, Int>?,
     bookmarks: List<BookmarkEntry>,
+    tilawaEngine: TilawaRecitationEngine,
+    onRequestMicPermission: (onGranted: () -> Unit) -> Unit,
     onOpenSurah: (surahId: Int, initialVerse: Int) -> Unit,
+    onOpenSurahFromVoice: (surahId: Int, initialVerse: Int) -> Unit,
     onRemoveBookmark: (surahId: Int, verseNumber: Int) -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val tilawaState by tilawaEngine.state.collectAsState()
+    LaunchedEffect(Unit) { tilawaEngine.refreshModelStatus() }
+
+    // Direct Recitation from Home: as soon as Tilawa identifies the recited Surah & Ayah, jump straight to it!
+    LaunchedEffect(tilawaState.activeWord, tilawaState.trackingState, tilawaState.isListening, tilawaState.isFreeMode) {
+        if (!tilawaState.isListening || !tilawaState.isFreeMode) return@LaunchedEffect
+        val pos = tilawaState.activeWord ?: return@LaunchedEffect
+        if (pos.surah in 1..114 && pos.ayah > 0 && (tilawaState.trackingState == "locked" || pos.confidence >= 0.45f)) {
+            onOpenSurahFromVoice(pos.surah, pos.ayah)
+        }
+    }
     var searchQuery by remember { mutableStateOf("") }
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = السور, 1 = العلامات المرجعية
 
@@ -395,76 +409,132 @@ fun HomeScreen(
                 }
             }
 
-            // Search Bar (Surahs & Ayahs)
+            // Compact Search Bar + Direct Recitation Button (only when offline model is downloaded)
             val searchShape = RoundedCornerShape(999.dp)
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp)
-                    .clip(searchShape)
-                    .background(CardSurface)
-                    .border(
-                        width = 1.dp,
-                        color = if (searchQuery.isNotEmpty()) EmeraldAccent.copy(alpha = 0.65f) else CardBorder,
-                        shape = searchShape
-                    )
-                    .padding(horizontal = 16.dp, vertical = 13.dp)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(searchShape)
+                        .background(CardSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (searchQuery.isNotEmpty()) EmeraldAccent.copy(alpha = 0.65f) else CardBorder,
+                            shape = searchShape
+                        )
+                        .padding(horizontal = 13.dp, vertical = 10.dp)
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "🔍",
-                            fontSize = 16.sp
-                        )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = strings.searchPlaceholder,
-                                    color = SubtleText.copy(alpha = 0.7f),
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = PureWhite,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = if (strings.isArabic) TextAlign.Right else TextAlign.Left
-                                ),
-                                cursorBrush = SolidColor(EmeraldAccent),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF27272A))
-                                .clickable { searchQuery = "" },
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "✕",
-                                color = PureWhite,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                text = "🔍",
+                                fontSize = 14.sp
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = strings.searchPlaceholder,
+                                        color = SubtleText.copy(alpha = 0.7f),
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = PureWhite,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = if (strings.isArabic) TextAlign.Right else TextAlign.Left
+                                    ),
+                                    cursorBrush = SolidColor(EmeraldAccent),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF27272A))
+                                    .clickable { searchQuery = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "✕",
+                                    color = PureWhite,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (tilawaState.isModelDownloaded) {
+                    val isDirectActive = tilawaState.isFreeMode && (tilawaState.isListening || tilawaState.isInitializing)
+                    Row(
+                        modifier = Modifier
+                            .clip(searchShape)
+                            .background(
+                                if (isDirectActive) EmeraldAccent.copy(alpha = 0.24f)
+                                else EmeraldAccent.copy(alpha = 0.14f)
+                            )
+                            .border(
+                                width = if (isDirectActive) 1.5.dp else 1.dp,
+                                color = if (isDirectActive) EmeraldAccent else EmeraldAccent.copy(alpha = 0.55f),
+                                shape = searchShape
+                            )
+                            .clickable {
+                                if (isDirectActive) {
+                                    tilawaEngine.stopListening()
+                                } else {
+                                    onRequestMicPermission {
+                                        tilawaEngine.startFreeListening()
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (isDirectActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size((7f + tilawaState.micLevel * 4f).dp)
+                                    .clip(CircleShape)
+                                    .background(if (tilawaState.isListening) EmeraldAccent else GoldAccent)
                             )
                         }
+                        Text(
+                            text = when {
+                                tilawaState.isFreeMode && tilawaState.isInitializing -> strings.directReciteStarting
+                                tilawaState.isFreeMode && tilawaState.isListening -> strings.directReciteListening
+                                else -> strings.directReciteBtn
+                            },
+                            color = EmeraldAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -959,9 +1029,9 @@ fun ContinuousReaderScreen(
         bookmarks.filter { it.surahId == surahId }.map { it.verseNumber }.toHashSet()
     }
 
-    // Stop voice listening automatically if the user disables voice follow or switches Surah
+    // Stop Surah-scoped voice listening when manually switching Surahs, but KEEP Free Recitation running seamlessly!
     LaunchedEffect(surahId) {
-        if (tilawaState.isListening) {
+        if (tilawaState.isListening && !tilawaState.isFreeMode) {
             tilawaEngine.stopListening()
         }
     }
@@ -1080,20 +1150,29 @@ fun ContinuousReaderScreen(
             var lastLockedPos by remember(surahId) { mutableStateOf<TilawaWordPosition?>(null) }
             val jumpedSkippedWords = remember(surahId) { mutableStateMapOf<String, String>() }
 
-            // Reset jump-skip marks when listening restarts or mistakes are cleared
-            LaunchedEffect(tilawaState.isListening, tilawaState.mistakes.isEmpty()) {
+            // Reset jump-skip marks when listening restarts or mistakes are disabled/cleared
+            LaunchedEffect(tilawaState.isListening, voiceMistakesEnabled, tilawaState.mistakes.isEmpty()) {
                 if (!tilawaState.isListening) {
                     lastLockedPos = null
                 }
-                if (tilawaState.mistakes.isEmpty() && !tilawaState.isListening) {
+                if (!voiceMistakesEnabled) {
+                    jumpedSkippedWords.clear()
+                    tilawaEngine.clearMistakes()
+                } else if (tilawaState.mistakes.isEmpty() && !tilawaState.isListening) {
                     jumpedSkippedWords.clear()
                 }
             }
 
             LaunchedEffect(tilawaState.activeWord, tilawaState.isListening, tilawaState.trackingState, voiceFollowEnabled, voiceMistakesEnabled, centeredLines) {
-                if (!voiceFollowEnabled || !tilawaState.isListening) return@LaunchedEffect
+                if (!tilawaState.isListening) return@LaunchedEffect
                 val pos = tilawaState.activeWord ?: return@LaunchedEffect
-                if (pos.surah != surahId || centeredLines.isEmpty()) return@LaunchedEffect
+                if (pos.surah in 1..114 && pos.surah != surahId) {
+                    if (tilawaState.isFreeMode && tilawaState.trackingState == "locked" && pos.ayah > 0) {
+                        onNavigateToSurah(pos.surah, pos.ayah)
+                    }
+                    return@LaunchedEffect
+                }
+                if (centeredLines.isEmpty()) return@LaunchedEffect
 
                 // Detect skipped words or entire skipped ayahs immediately when locked position jumps forward
                 if (voiceMistakesEnabled && tilawaState.trackingState == "locked") {

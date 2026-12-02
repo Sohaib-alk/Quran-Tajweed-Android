@@ -81,6 +81,7 @@ data class TilawaUiState(
     val downloadError: String? = null,
     val isInitializing: Boolean = false,
     val isListening: Boolean = false,
+    val isFreeMode: Boolean = false,
     val trackingState: String = "idle", // idle, acquiring, locked, ambiguous, lost
     val micLevel: Float = 0f,
     val activeWord: TilawaWordPosition? = null,
@@ -279,6 +280,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
             it.copy(
                 isInitializing = true,
                 isListening = false,
+                isFreeMode = false,
                 trackingState = "acquiring",
                 activeWord = null,
                 engineError = null,
@@ -301,6 +303,50 @@ class TilawaRecitationEngine(private val appContext: Context) {
                     it.copy(
                         isInitializing = false,
                         isListening = false,
+                        isFreeMode = false,
+                        trackingState = "idle",
+                        engineError = e.message ?: "Init failed"
+                    )
+                }
+            }
+        }
+    }
+
+    fun startFreeListening() {
+        if (!isModelReady()) {
+            _state.update { it.copy(engineError = "Model not downloaded") }
+            return
+        }
+        stopListening()
+
+        _state.update {
+            it.copy(
+                isInitializing = true,
+                isListening = false,
+                isFreeMode = true,
+                trackingState = "acquiring",
+                activeWord = null,
+                mistakes = emptyList(),
+                engineError = null,
+                latestAlert = null
+            )
+        }
+
+        scope.launch {
+            try {
+                ensureOrtSessionLoaded()
+                mainHandler.post {
+                    ensureWebViewAndRun {
+                        webView?.evaluateJavascript("window.TilawaHost.startFree()", null)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize Tilawa free recitation", e)
+                _state.update {
+                    it.copy(
+                        isInitializing = false,
+                        isListening = false,
+                        isFreeMode = false,
                         trackingState = "idle",
                         engineError = e.message ?: "Init failed"
                     )
@@ -322,6 +368,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
             it.copy(
                 isInitializing = false,
                 isListening = false,
+                isFreeMode = false,
                 trackingState = "idle",
                 micLevel = 0f
             )

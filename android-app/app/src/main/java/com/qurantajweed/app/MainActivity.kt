@@ -239,7 +239,23 @@ class MainActivity : ComponentActivity() {
                             cutout = cutoutPaddingState,
                             lastRead = lastRead,
                             bookmarks = bookmarks,
+                            tilawaEngine = tilawaEngine,
+                            onRequestMicPermission = { onGranted ->
+                                requestMicPermissionAndRun(onGranted)
+                            },
                             onOpenSurah = { surahId, initialVerse ->
+                                tilawaEngine.stopListening()
+                                activeInitialVerseState = initialVerse
+                                currentReadingVerseNumber = initialVerse
+                                activeSurahIdState = surahId
+                                repo.saveLastReadPosition(surahId, initialVerse)
+                                lastRead = Pair(surahId, initialVerse)
+                            },
+                            onOpenSurahFromVoice = { surahId, initialVerse ->
+                                if (!voiceFollowEnabled) {
+                                    voiceFollowEnabled = true
+                                    repo.saveVoiceFollowEnabled(true)
+                                }
                                 activeInitialVerseState = initialVerse
                                 currentReadingVerseNumber = initialVerse
                                 activeSurahIdState = surahId
