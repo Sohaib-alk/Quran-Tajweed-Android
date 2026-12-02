@@ -106,6 +106,8 @@ class TilawaRecitationEngine(private val appContext: Context) {
     private var ortEnv: OrtEnvironment? = null
     private var ortSession: OrtSession? = null
     private val ortLock = Any()
+    private val cachedStateTensors = HashMap<String, OnnxTensor>()
+    private var cachedRefText: String? = null
 
     private var webView: WebView? = null
     private var hostContainer: ViewGroup? = null
@@ -322,6 +324,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
             webView = null
             hostReady = false
         }
+        clearNativeStateTensors()
         synchronized(ortLock) {
             try { ortSession?.close() } catch (_: Exception) {}
             ortSession = null
@@ -504,12 +507,75 @@ class TilawaRecitationEngine(private val appContext: Context) {
         }
     }
 
+    private fun clearNativeStateTensors() {
+        synchronized(ortLock) {
+            for (t in cachedStateTensors.values) {
+                try { t.close() } catch (_: Exception) {}
+            }
+            cachedStateTensors.clear()
+        }
+    }
+
     private inner class JsBridge {
         @JavascriptInterface
-        fun loadReferenceJson(): String {
-            return GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
+        fun getRefChunkCount(): Int {
+            return try {
+                val text = cachedRefText ?: GZIPInputStream(appContext.assets.open("tilawa/ref-v3.json.gz"))
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+                    .also { cachedRefText = it }
+                val chunkSize = 256 * 1024
+                (text.length + chunkSize - 1) / chunkSize
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to open ref-v3.json.gz", e)
+                0
+            }
+        }
+
+        @JavascriptInterface
+        fun getRefChunk(index: Int): String {
+            val text = cachedRefText ?: return ""
+            val chunkSize = 256 * 1024
+            val start = index * chunkSize
+            if (start >= text.length) return ""
+            val end = minOf(start + chunkSize, text.length)
+            val chunk = text.substring(start, end)
+            if (end >= text.length) {
+                cachedRefText = null
+            }
+            return chunk
+        }
+
+        @JavascriptInterface
+        fun resetInferenceStates(stateSpecsJson: String): String {
+            return synchronized(ortLock) {
+                try {
+                    val env = ortEnv ?: return@synchronized JSONObject().put("error", "ONNX env not ready").toString()
+                    clearNativeStateTensors()
+                    val specs = JSONArray(stateSpecsJson)
+                    for (i in 0 until specs.length()) {
+                        val s = specs.getJSONObject(i)
+                        val name = s.getString("name")
+                        val dtype = s.getString("dtype")
+                        val shapeArr = s.getJSONArray("shape")
+                        val dims = LongArray(shapeArr.length()) { idx -> shapeArr.getLong(idx) }
+                        var count = 1L
+                        for (d in dims) count *= d
+                        val byteSize = (count * if (dtype == "int64") 8L else 4L).toInt()
+                        val bb = ByteBuffer.allocateDirect(byteSize).order(ByteOrder.LITTLE_ENDIAN)
+                        val tensor = if (dtype == "int64") {
+                            OnnxTensor.createTensor(env, bb.asLongBuffer(), dims)
+                        } else {
+                            OnnxTensor.createTensor(env, bb.asFloatBuffer(), dims)
+                        }
+                        cachedStateTensors[name] = tensor
+                    }
+                    JSONObject().put("ok", true).toString()
+                } catch (e: Exception) {
+                    Log.e(TAG, "resetInferenceStates failed", e)
+                    JSONObject().put("error", e.message ?: "State init failed").toString()
+                }
+            }
         }
 
         @JavascriptInterface
@@ -540,67 +606,78 @@ class TilawaRecitationEngine(private val appContext: Context) {
         }
 
         @JavascriptInterface
-        fun runInference(requestJson: String): String {
-            val session = ortSession
-            val env = ortEnv
-            if (session == null || env == null) {
-                return JSONObject().put("error", "ONNX session not initialized").toString()
-            }
+        fun runStep(xB64: String, dimsJson: String): String {
+            return synchronized(ortLock) {
+                val session = ortSession
+                val env = ortEnv
+                if (session == null || env == null) {
+                    return@synchronized JSONObject().put("error", "ONNX session not initialized").toString()
+                }
 
-            val inputTensors = HashMap<String, OnnxTensor>()
-            var result: OrtSession.Result? = null
-            return try {
-                val reqObj = JSONObject(requestJson)
-                val keys = reqObj.keys()
-                while (keys.hasNext()) {
-                    val name = keys.next()
-                    val tObj = reqObj.getJSONObject(name)
-                    val type = tObj.getString("type")
-                    val dimsArr = tObj.getJSONArray("dims")
+                var xTensor: OnnxTensor? = null
+                var result: OrtSession.Result? = null
+                try {
+                    val dimsArr = JSONArray(dimsJson)
                     val dims = LongArray(dimsArr.length()) { idx -> dimsArr.getLong(idx) }
-                    val rawBytes = Base64.decode(tObj.getString("b64"), Base64.DEFAULT)
-                    // ONNX Runtime Android requires a DIRECT ByteBuffer in native/little-endian order
+                    val rawBytes = Base64.decode(xB64, Base64.DEFAULT)
                     val bb = ByteBuffer.allocateDirect(rawBytes.size).order(ByteOrder.LITTLE_ENDIAN)
                     bb.put(rawBytes)
                     bb.rewind()
+                    xTensor = OnnxTensor.createTensor(env, bb.asFloatBuffer(), dims)
 
-                    val tensor = if (type == "int64") {
-                        OnnxTensor.createTensor(env, bb.asLongBuffer(), dims)
-                    } else {
-                        OnnxTensor.createTensor(env, bb.asFloatBuffer(), dims)
+                    val inputMap = HashMap<String, OnnxTensor>(cachedStateTensors.size + 1)
+                    inputMap["x"] = xTensor
+                    inputMap.putAll(cachedStateTensors)
+
+                    result = session.run(inputMap)
+
+                    val outputsObj = JSONObject()
+                    val nextStates = HashMap<String, OnnxTensor>(cachedStateTensors.size)
+
+                    for (entry in result) {
+                        val outTensor = entry.value as? OnnxTensor ?: continue
+                        val outName = entry.key
+                        val info = outTensor.info
+                        val isInt64 = info.type.name.contains("INT64", ignoreCase = true)
+                        val outBb = outTensor.byteBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                        outBb.rewind()
+                        val bytes = ByteArray(outBb.remaining())
+                        outBb.get(bytes)
+
+                        if (outName.startsWith("new_")) {
+                            val stateName = outName.removePrefix("new_")
+                            val directNext = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+                            directNext.put(bytes)
+                            directNext.rewind()
+                            nextStates[stateName] = if (isInt64) {
+                                OnnxTensor.createTensor(env, directNext.asLongBuffer(), info.shape)
+                            } else {
+                                OnnxTensor.createTensor(env, directNext.asFloatBuffer(), info.shape)
+                            }
+                        } else {
+                            val dimsOut = JSONArray()
+                            for (d in info.shape) dimsOut.put(d)
+                            val outObj = JSONObject()
+                            outObj.put("type", if (isInt64) "int64" else "float32")
+                            outObj.put("dims", dimsOut)
+                            outObj.put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                            outputsObj.put(outName, outObj)
+                        }
                     }
-                    inputTensors[name] = tensor
-                }
 
-                result = session.run(inputTensors)
-                val outputsObj = JSONObject()
-                for (entry in result) {
-                    val outTensor = entry.value as? OnnxTensor ?: continue
-                    val info = outTensor.info
-                    val isInt64 = info.type.name.contains("INT64", ignoreCase = true)
-                    val bb = outTensor.byteBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-                    bb.rewind()
-                    val bytes = ByteArray(bb.remaining())
-                    bb.get(bytes)
+                    // Swap native state tensors atomically and close previous generation
+                    for ((stateName, newTensor) in nextStates) {
+                        val old = cachedStateTensors.put(stateName, newTensor)
+                        try { old?.close() } catch (_: Exception) {}
+                    }
 
-                    val dimsJson = JSONArray()
-                    for (d in info.shape) dimsJson.put(d)
-
-                    val outObj = JSONObject()
-                    outObj.put("type", if (isInt64) "int64" else "float32")
-                    outObj.put("dims", dimsJson)
-                    outObj.put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP))
-                    outputsObj.put(entry.key, outObj)
-                }
-
-                JSONObject().put("outputs", outputsObj).toString()
-            } catch (e: Exception) {
-                Log.e(TAG, "ONNX inference error", e)
-                JSONObject().put("error", e.message ?: "Inference failed").toString()
-            } finally {
-                try { result?.close() } catch (_: Exception) {}
-                for (t in inputTensors.values) {
-                    try { t.close() } catch (_: Exception) {}
+                    JSONObject().put("outputs", outputsObj).toString()
+                } catch (e: Exception) {
+                    Log.e(TAG, "ONNX inference error", e)
+                    JSONObject().put("error", e.message ?: "Inference failed").toString()
+                } finally {
+                    try { result?.close() } catch (_: Exception) {}
+                    try { xTensor?.close() } catch (_: Exception) {}
                 }
             }
         }
