@@ -1155,6 +1155,14 @@ fun ContinuousReaderScreen(
             val vibratedMistakeIds = remember(surahId) { mutableSetOf<String>() }
             var lastVibrateMs by remember(surahId) { mutableLongStateOf(0L) }
 
+            // Direct Recitation (Free Mode) Surah Lock:
+            // Initially allows switching Surahs while disambiguating overlapping verses.
+            // Once the reciter steadily reads 2+ ayahs (or 12+ words) in this Surah, locks onto this Surah
+            // so accidental jumps to another Surah are treated as RED mistakes instead of switching Surahs.
+            val confirmedAyahsInSurah = remember(surahId) { mutableSetOf<Int>() }
+            val confirmedWordsInSurah = remember(surahId) { mutableSetOf<String>() }
+            var isFreeSurahLocked by remember(surahId) { mutableStateOf(false) }
+
             fun triggerAlertVibrationIfEnabled() {
                 if (!voiceMistakesEnabled || !voiceVibrateEnabled) return
                 val now = System.currentTimeMillis()
@@ -1164,10 +1172,13 @@ fun ContinuousReaderScreen(
                 }
             }
 
-            // Reset jump-skip marks when listening restarts or mistakes are disabled/cleared
+            // Reset jump-skip marks and free-mode surah lock when listening restarts or mistakes are disabled/cleared
             LaunchedEffect(tilawaState.isListening, voiceMistakesEnabled, tilawaState.mistakes.isEmpty()) {
                 if (!tilawaState.isListening) {
                     lastLockedPos = null
+                    confirmedAyahsInSurah.clear()
+                    confirmedWordsInSurah.clear()
+                    isFreeSurahLocked = false
                 }
                 if (!voiceMistakesEnabled) {
                     jumpedSkippedWords.clear()
@@ -1198,11 +1209,51 @@ fun ContinuousReaderScreen(
                 val pos = tilawaState.activeWord ?: return@LaunchedEffect
                 if (pos.surah in 1..114 && pos.surah != surahId) {
                     if (tilawaState.isFreeMode && tilawaState.trackingState == "locked" && pos.ayah > 0) {
-                        onNavigateToSurah(pos.surah, pos.ayah)
+                        val finishedCurrentSurah = lastLockedPos != null &&
+                            lastLockedPos!!.ayah >= verses.size &&
+                            pos.surah == surahId + 1 &&
+                            pos.ayah == 1
+
+                        if (!isFreeSurahLocked || finishedCurrentSurah) {
+                            // Still disambiguating initial Surah, or legitimately finished this Surah -> allow switch
+                            onNavigateToSurah(pos.surah, pos.ayah)
+                        } else if (voiceMistakesEnabled) {
+                            // Surah is already confirmed & locked: jumping to another Surah is a mistake (RED), NOT a navigation!
+                            val prev = lastLockedPos
+                            val expectedKey = if (prev != null && prev.surah == surahId) {
+                                val prevVerse = verses.find { it.verseNumber == prev.ayah }
+                                if (prevVerse != null && prev.word < prevVerse.words.size) {
+                                    "$surahId:${prev.ayah}:${prev.word + 1}"
+                                } else if (prev.ayah < verses.size) {
+                                    "$surahId:${prev.ayah + 1}:1"
+                                } else {
+                                    prev.wordKey
+                                }
+                            } else {
+                                "$surahId:$currentReadingVerseNumber:1"
+                            }
+                            if (jumpedSkippedWords[expectedKey] != "wrong_word") {
+                                jumpedSkippedWords[expectedKey] = "wrong_word"
+                                triggerAlertVibrationIfEnabled()
+                            }
+                        }
                     }
                     return@LaunchedEffect
                 }
                 if (centeredLines.isEmpty()) return@LaunchedEffect
+
+                // Track steady recitation in this Surah to auto-lock Direct Recitation after 2+ ayahs or 12+ words
+                if (tilawaState.isFreeMode && tilawaState.trackingState == "locked" && pos.surah == surahId) {
+                    confirmedAyahsInSurah.add(pos.ayah)
+                    confirmedWordsInSurah.add(pos.wordKey)
+                    if (!isFreeSurahLocked && (
+                            (confirmedAyahsInSurah.size >= 2 && confirmedWordsInSurah.size >= 6) ||
+                                confirmedWordsInSurah.size >= 12
+                            )
+                    ) {
+                        isFreeSurahLocked = true
+                    }
+                }
 
                 // Detect altered/mispronounced words (RED) vs skipped words/ayahs (YELLOW) when locked position advances
                 if (voiceMistakesEnabled && tilawaState.trackingState == "locked") {
