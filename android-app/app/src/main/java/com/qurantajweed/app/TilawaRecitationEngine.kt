@@ -756,7 +756,11 @@ class TilawaRecitationEngine(private val appContext: Context) {
                         val observed = ev.optJSONArray("observed")
                         val nowMs = System.currentTimeMillis()
                         var pos: TilawaWordPosition? = null
-                        if (observed != null && observed.length() > 0) {
+                        // Only a locked position moves the highlighted word / scroll. While acquiring, ambiguous or
+                        // lost the tracker is guessing (e.g. the reciter is talking to someone): keep the last place.
+                        if (trState != "locked") {
+                            pos = null
+                        } else if (observed != null && observed.length() > 0) {
                             val top = observed.optJSONObject(0)
                             val wordObj = top?.optJSONObject("word")
                             if (wordObj != null) {
@@ -768,7 +772,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                     timestampMs = nowMs
                                 )
                             }
-                        } else if (trState == "locked") {
+                        } else {
                             val expObj = ev.optJSONObject("expected")
                             if (expObj != null) {
                                 pos = TilawaWordPosition(

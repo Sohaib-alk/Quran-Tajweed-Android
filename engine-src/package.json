@@ -1,0 +1,14 @@
+{
+  "name": "quran-tajweed-tilawa-host",
+  "private": true,
+  "type": "module",
+  "description": "Builds android-app/app/src/main/assets/tilawa/tilawa-engine.js from the vendored Tilawa engine (MIT, github.com/yazinsai/tilawa) plus the Android host and recitation guard.",
+  "scripts": {
+    "build": "esbuild android-entry.ts --bundle --minify --format=iife --target=es2020 --outfile=../android-app/app/src/main/assets/tilawa/tilawa-engine.js",
+    "sim": "tsx sim/sim.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.0"
+  }
+}

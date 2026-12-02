@@ -1284,28 +1284,16 @@ fun ContinuousReaderScreen(
                             val jumpedAyahs = pos.ayah > prev.ayah + 1
                             val isSameAyah = pos.ayah == prev.ayah
 
-                            // Classify gap:
-                            // - 1 word in same ayah: mark RED only if checker flagged it or tracker stalled/held for >= 900ms
-                            // - 2+ words in same ayah: RED if checker flagged wrong_word OR reciter spoke through the gap
-                            //   (long speaking time or tracker hold/loss); otherwise YELLOW (clean skip).
-                            // - Cross-ayah jump (1+ full ayahs skipped): YELLOW (skipped_passage), unless short end-of-ayah
-                            //   stall (<= 4 words) with hold/loss + speaking duration -> RED.
+                            // Wrong words (RED) and skipped words come from the recitation engine, already filtered
+                            // by its recitation guard (talking / pauses don't count, marks stay until re-read).
+                            // A jump of the tracker alone is NOT evidence of a wrong word: it happens when the
+                            // reciter pauses, talks to someone, or the tracker reports a later word first.
+                            // Fallback only: a clean jump over 1+ whole ayahs, with no hold/loss and no time spent
+                            // speaking in between, is marked as skipped (YELLOW).
+                            val quickJump = dtMs <= 2500L
                             val detectedClass: String? = when {
-                                isSameAyah && gapCount == 1 -> {
-                                    if (checkerFlaggedWrongInGap || (hadHoldOrLossBetween && dtMs >= 900L)) {
-                                        "wrong_word"
-                                    } else null
-                                }
-                                isSameAyah && gapCount >= 2 -> {
-                                    val spokeDuringGap = (hadHoldOrLossBetween && dtMs >= gapCount * 400L + 400L) ||
-                                        (dtMs >= gapCount * 550L + 600L)
-                                    if (checkerFlaggedWrongInGap || spokeDuringGap) "wrong_word" else "skipped_passage"
-                                }
-                                jumpedAyahs -> "skipped_passage"
-                                pos.ayah == prev.ayah + 1 && gapCount >= 2 -> {
-                                    val spokeEndOfAyah = gapCount <= 4 && hadHoldOrLossBetween && dtMs >= gapCount * 500L + 600L
-                                    if (checkerFlaggedWrongInGap || spokeEndOfAyah) "wrong_word" else "skipped_passage"
-                                }
+                                hadHoldOrLossBetween || checkerFlaggedWrongInGap -> null
+                                jumpedAyahs && quickJump && !isSameAyah -> "skipped_passage"
                                 else -> null
                             }
 
