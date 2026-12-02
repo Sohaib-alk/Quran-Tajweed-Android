@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         val lang = AppLanguage.fromCode(repo.getAppLanguage())
         val strings = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
         try {
-            val xml = repo.exportReadingHistoryXml("2.5.0")
+            val xml = repo.exportReadingHistoryXml("2.5.2")
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(xml.toByteArray(Charsets.UTF_8))
                 out.flush()
