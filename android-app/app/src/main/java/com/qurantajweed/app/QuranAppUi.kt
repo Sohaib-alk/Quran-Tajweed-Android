@@ -3514,6 +3514,48 @@ fun SettingsDialog(
                                 )
                             }
 
+                            // --- SECTION 4.5: PRIVACY & POLICIES (Unobtrusive, Google Play compliant) ---
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(sectionCardShape)
+                                    .background(PillBackground.copy(alpha = 0.55f))
+                                    .border(1.dp, CardBorder, sectionCardShape)
+                                    .clickable {
+                                        try {
+                                            uriHandler.openUri("https://ksa402.github.io/Quran-Tajweed-Android/privacy.html")
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "🔒 ${strings.privacyPolicyTitle}",
+                                        color = PureWhite,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = strings.privacyPolicyOpenBtn,
+                                        color = EmeraldAccent,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = strings.privacyPolicyDesc,
+                                    color = SubtleText,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+
                             // --- SECTION 5: SUPPORT (BuyMeACoffee at the very bottom, neat & simple) ---
                             Row(
                                 modifier = Modifier

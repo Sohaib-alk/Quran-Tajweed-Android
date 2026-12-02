@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مصحف التجويد — سياسة الخصوصية | Quran Tajweed Privacy Policy</title>
+  <meta name="description" content="سياسة الخصوصية لتطبيق مصحف التجويد (Quran Tajweed) للأندرويد — خصوصية تامة، بدون تتبع، معالجة صوتية محلية على الجهاز." />
+  <style>
+    :root {
+      --bg: #070b0a;
+      --surface: #0f1614;
+      --border: #1e2d28;
+      --text: #f3f7f5;
+      --muted: #9eb2aa;
+      --emerald: #10b981;
+      --gold: #eab308;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.8;
+    }
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      color: var(--emerald);
+    }
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .nav-links {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .btn:hover { border-color: var(--emerald); color: var(--emerald); }
+    .btn-primary {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: var(--emerald);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1.18rem;
+      color: var(--gold);
+    }
+    p, li { color: var(--text); font-size: 0.96rem; }
+    ul { padding-inline-start: 22px; margin: 8px 0 0; }
+    li { margin-bottom: 6px; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .en-section {
+      direction: ltr;
+      text-align: left;
+      margin-top: 44px;
+      padding-top: 32px;
+      border-top: 2px solid var(--border);
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    a { color: var(--emerald); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>مصحف التجويد — سياسة الخصوصية</h1>
+        <p>Quran Tajweed (com.qurantajweed.app) • آخر تحديث: ديسمبر 2026</p>
+      </div>
+      <div class="nav-links">
+        <a class="btn" href="index.html">الصفحة الرئيسية</a>
+        <a class="btn btn-primary" href="#english">English Version</a>
+      </div>
+    </header>
+
+    <span class="badge">لا نجمع بياناتك • بدون إعلانات • بدون تتبع</span>
+
+    <div class="card">
+      <h2>1. ملخص الخصوصية</h2>
+      <p>
+        تطبيق <strong>مصحف التجويد (Quran Tajweed)</strong> تطبيق مجاني مفتوح المصدر مخصص لقراءة القرآن الكريم بأحكام التجويد الملوّنة.
+        نحن نحترم خصوصيتك بشكل كامل: <strong>لا نجمع، ولا نخزن، ولا نبيع، ولا نشارك أي بيانات شخصية</strong> على أي خوادم خارجية.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>2. استخدام الميكروفون والمعالجة الصوتية (RECORD_AUDIO)</h2>
+      <ul>
+        <li>يُطلب إذن الميكروفون <strong>فقط</strong> عند رغبتك في تشغيل ميزة "المتابعة بالصوت" أو "القراءة المباشرة".</li>
+        <li>تتم معالجة الصوت والتعرف على الآيات <strong>محلياً بالكامل داخل جهازك (On-Device AI)</strong> باستخدام نموذج تلاوة محلي (ONNX Runtime).</li>
+        <li><strong>لا يتم تسجيل صوتك، ولا حفظه في ملفات، ولا إرساله أبداً إلى الإنترنت</strong> أو إلى أي خادم خارجي.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>3. الاتصال بالإنترنت (INTERNET)</h2>
+      <ul>
+        <li>يعمل التطبيق بالكامل <strong>بدون اتصال بالإنترنت</strong> لقراءة المصحف، والبحث، والعلامات المرجعية، وتتبع القراءة بعد تنزيل النموذج.</li>
+        <li>يُستخدم إذن الإنترنت <strong>فقط</strong> عندما يختار المستخدم يدوياً تنزيل ملف نموذج تتبع القراءة الصوتي (<code>tilawa-v2</code>) من الخادم الرسمي (<code>tilawa.dev</code>) مرة واحدة لحفظه محلياً على الجهاز.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>4. البيانات المحفوظة محلياً على جهازك</h2>
+      <p>
+        يحتفظ التطبيق محلياً على جهازك فقط بإعداداتك (حجم الخط، الثيم، إعدادات التجويد والاهتزاز، آخر موضع قراءة، والعلامات المرجعية).
+        يمكنك تصدير سجل القراءة والعلامات المرجعية واستعادتها عبر ملف XML محلي تختار مكانه بنفسك، ويمكنك حذف كافة البيانات في أي وقت بحذف بيانات التطبيق من إعدادات أندرويد.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>5. الإعلانات والتحليلات والجهات الخارجية</h2>
+      <p>
+        لا يحتوي التطبيق على أي إعلانات، ولا أدوات تحليلات (Analytics)، ولا مكتبات تتبع، ولا يتطلب إنشاء حساب أو تسجيل دخول.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>6. خصوصية الأطفال والتواصل معنا</h2>
+      <p>
+        التطبيق مناسب لجميع الأعمار ولا يجمع أي معلومات من الأطفال أو البالغين.
+        لأي استفسار أو دعم فني، يمكنك التواصل معنا عبر صفحة المشروع الرسمية على GitHub:
+        <br />
+        <a href="https://github.com/ksa402/Quran-Tajweed-Android/issues" target="_blank" rel="noopener">https://github.com/ksa402/Quran-Tajweed-Android/issues</a>
+      </p>
+    </div>
+
+    <!-- ENGLISH VERSION FOR GOOGLE PLAY REVIEWERS -->
+    <section id="english" class="en-section">
+      <span class="badge">Zero Data Collection • No Ads • 100% On-Device Voice Processing</span>
+      <h1 style="color: var(--emerald); margin-top: 6px;">Privacy Policy — Quran Tajweed</h1>
+      <p class="muted">Package: <code>com.qurantajweed.app</code> • Last Updated: December 2026</p>
+
+      <div class="card">
+        <h2>1. Overview</h2>
+        <p>
+          <strong>Quran Tajweed</strong> is a free, open-source Android application for reading the Holy Quran with color-coded Tajweed rules.
+          We do <strong>not</strong> collect, store, sell, or share any personal data, usage analytics, device identifiers, or user content.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>2. Microphone Permission (RECORD_AUDIO)</h2>
+        <ul>
+          <li>Microphone access is requested <strong>only</strong> when you explicitly activate the optional Voice Recitation Tracking or Direct Recitation feature.</li>
+          <li>All speech processing runs <strong>100% offline and on-device</strong> using ONNX Runtime and the local Tilawa acoustic model.</li>
+          <li><strong>Audio is never recorded to disk, never stored, and never transmitted</strong> over the internet or to any third party.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>3. Internet Permission (INTERNET)</h2>
+        <ul>
+          <li>Reading the Quran, searching, bookmarks, and voice tracking (once the model is downloaded) all work completely offline.</li>
+          <li>Internet access is used <strong>solely</strong> when the user manually taps "Download Voice Model" to fetch the open-source Tilawa ONNX acoustic model file from <code>https://tilawa.dev</code> for local offline use.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>4. Local Storage &amp; Backups</h2>
+        <p>
+          Your preferences (theme, font size, last read position, bookmarks, and voice/vibration settings) are stored strictly on your device using Android local storage.
+          The optional XML export/import feature writes or reads a file only at the location you explicitly choose through Android's system file picker.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>5. No Ads, No Tracking, No Accounts</h2>
+        <p>
+          Quran Tajweed contains no advertisements, no third-party analytics SDKs, no crash-reporting trackers, and requires no login or account.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>6. Children's Privacy &amp; Contact</h2>
+        <p>
+          This application is suitable for all ages and does not collect any personal information from anyone, including children under 13.
+          For support or privacy inquiries, please contact the developer via GitHub:
+          <br />
+          <a href="https://github.com/ksa402/Quran-Tajweed-Android/issues" target="_blank" rel="noopener">https://github.com/ksa402/Quran-Tajweed-Android/issues</a>
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      © 2026 Quran Tajweed (مصحف التجويد) — Open Source Android App
+    </footer>
+  </div>
+</body>
+</html>

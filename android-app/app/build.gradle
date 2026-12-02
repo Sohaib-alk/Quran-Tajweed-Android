@@ -10,6 +10,8 @@ if (keystorePropsFile.exists()) {
     keystoreProps.load(new FileInputStream(keystorePropsFile))
 }
 
+def isBundleBuild = gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") }
+
 android {
     namespace 'com.qurantajweed.app'
     compileSdk 35
@@ -18,15 +20,20 @@ android {
         applicationId "com.qurantajweed.app"
         minSdk 26
         targetSdk 35
-        versionCode 13
-        versionName "2.5.0"
+        versionCode 14
+        versionName "2.5.1"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        if (isBundleBuild) {
+            ndk {
+                abiFilters 'arm64-v8a', 'armeabi-v7a'
+            }
+        }
     }
 
     splits {
         abi {
-            enable true
+            enable !isBundleBuild
             reset()
             include 'arm64-v8a', 'armeabi-v7a'
             universalApk false
@@ -76,8 +83,9 @@ android {
 
     packaging {
         jniLibs {
-            // Compress native ONNX Runtime .so libraries inside the APK (~19 MB smaller download)
-            useLegacyPackaging = true
+            // For direct APK builds: compress native .so libs (~19 MB smaller download).
+            // For Google Play AAB builds: keep uncompressed for 16 KB page-size compliance (Play compresses delivery APKs).
+            useLegacyPackaging = !isBundleBuild
         }
     }
 

@@ -148,7 +148,10 @@ data class AppStrings(
     val backupExportSuccessToast: String,
     val backupExportErrorToast: String,
     val backupImportSuccessToast: (Int) -> String,
-    val backupImportErrorToast: String
+    val backupImportErrorToast: String,
+    val privacyPolicyTitle: String,
+    val privacyPolicyDesc: String,
+    val privacyPolicyOpenBtn: String
 ) {
     fun formatNumber(num: Int): String =
         if (isArabic) QuranRepository.toArabicDigits(num) else num.toString()
@@ -364,7 +367,10 @@ val ArabicStrings = AppStrings(
     backupExportSuccessToast = "تم حفظ سجل القراءة والعلامات المرجعية كملف XML بنجاح",
     backupExportErrorToast = "تعذّر حفظ ملف XML",
     backupImportSuccessToast = { count -> "تمت استعادة سجل القراءة (${QuranRepository.toArabicDigits(count)} علامة مرجعية)" },
-    backupImportErrorToast = "تعذّرت قراءة ملف XML أو أن الملف غير صالح"
+    backupImportErrorToast = "تعذّرت قراءة ملف XML أو أن الملف غير صالح",
+    privacyPolicyTitle = "الخصوصية والسياسات",
+    privacyPolicyDesc = "لا يجمع التطبيق أي بيانات شخصية أو صوتية — يعمل تتبع التلاوة محلياً بالكامل على جهازك بدون إعلانات أو تتبع.",
+    privacyPolicyOpenBtn = "عرض سياسة الخصوصية"
 )
 
 val EnglishStrings = AppStrings(
@@ -552,7 +558,10 @@ val EnglishStrings = AppStrings(
     backupExportSuccessToast = "Reading history & bookmarks saved as XML",
     backupExportErrorToast = "Failed to save XML backup",
     backupImportSuccessToast = { count -> "Reading history restored ($count bookmarks)" },
-    backupImportErrorToast = "Invalid or unreadable XML backup file"
+    backupImportErrorToast = "Invalid or unreadable XML backup file",
+    privacyPolicyTitle = "Privacy & Policies",
+    privacyPolicyDesc = "Zero personal data collection. Voice tracking runs 100% on-device with no ads, tracking, or audio uploads.",
+    privacyPolicyOpenBtn = "View Privacy Policy"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { ArabicStrings }
