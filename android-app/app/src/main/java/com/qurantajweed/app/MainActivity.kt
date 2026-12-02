@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         val lang = AppLanguage.fromCode(repo.getAppLanguage())
         val strings = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
         try {
-            val xml = repo.exportReadingHistoryXml("2.4.0")
+            val xml = repo.exportReadingHistoryXml("2.5.0")
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(xml.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -100,6 +100,33 @@ class MainActivity : ComponentActivity() {
             pendingMicPermissionAction = onGranted
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    private fun triggerMistakeVibration(strength: Float) {
+        try {
+            val s = strength.coerceIn(0.15f, 1.0f)
+            val durationMs = (45L + (135f * s).toLong()).coerceIn(45L, 180L)
+            val amplitude = (45 + (210f * s).toInt()).coerceIn(1, 255)
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    VibrationEffect.createOneShot(durationMs, amplitude)
+                } else {
+                    VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+                }
+                vibrator.vibrate(effect)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(durationMs)
+            }
+        } catch (_: Exception) {}
     }
 
     // Observable state for Compose
@@ -212,6 +239,8 @@ class MainActivity : ComponentActivity() {
             var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled() && tilawaEngine.isModelReady()) }
             var voiceMistakesEnabled by remember { mutableStateOf(repo.isVoiceMistakesEnabled()) }
             var voiceHighlightOpacity by remember { mutableFloatStateOf(repo.getVoiceHighlightOpacity()) }
+            var voiceVibrateEnabled by remember { mutableStateOf(repo.isVoiceVibrateEnabled()) }
+            var voiceVibrateStrength by remember { mutableFloatStateOf(repo.getVoiceVibrateStrength()) }
 
             val themeColors = remember(currentTheme) { getThemeColors(currentTheme) }
 
@@ -358,6 +387,9 @@ class MainActivity : ComponentActivity() {
                             voiceFollowEnabled = voiceFollowEnabled,
                             voiceMistakesEnabled = voiceMistakesEnabled,
                             voiceHighlightOpacity = voiceHighlightOpacity,
+                            voiceVibrateEnabled = voiceVibrateEnabled,
+                            voiceVibrateStrength = voiceVibrateStrength,
+                            onVibrateAlert = { strength -> triggerMistakeVibration(strength) },
                             onRequestMicPermission = { onGranted ->
                                 requestMicPermissionAndRun(onGranted)
                             }
@@ -407,6 +439,18 @@ class MainActivity : ComponentActivity() {
                                 voiceHighlightOpacity = newOpacity
                                 repo.saveVoiceHighlightOpacity(newOpacity)
                             },
+                            voiceVibrateEnabled = voiceVibrateEnabled,
+                            onVoiceVibrateEnabledChange = { enabled ->
+                                voiceVibrateEnabled = enabled
+                                repo.saveVoiceVibrateEnabled(enabled)
+                                if (enabled) triggerMistakeVibration(voiceVibrateStrength)
+                            },
+                            voiceVibrateStrength = voiceVibrateStrength,
+                            onVoiceVibrateStrengthChange = { newStrength ->
+                                voiceVibrateStrength = newStrength
+                                repo.saveVoiceVibrateStrength(newStrength)
+                            },
+                            onPreviewVibration = { strength -> triggerMistakeVibration(strength) },
                             onExportBackupXml = {
                                 exportBackupLauncher.launch(repo.generateBackupFileName())
                             },

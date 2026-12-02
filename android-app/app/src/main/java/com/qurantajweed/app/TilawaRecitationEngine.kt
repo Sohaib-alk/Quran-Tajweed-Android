@@ -54,7 +54,8 @@ data class TilawaWordPosition(
     val surah: Int,
     val ayah: Int,
     val word: Int,
-    val confidence: Float = 1f
+    val confidence: Float = 1f,
+    val timestampMs: Long = System.currentTimeMillis()
 ) {
     val wordKey: String get() = "$surah:$ayah:$word"
 }
@@ -85,6 +86,7 @@ data class TilawaUiState(
     val trackingState: String = "idle", // idle, acquiring, locked, ambiguous, lost
     val micLevel: Float = 0f,
     val activeWord: TilawaWordPosition? = null,
+    val lastHoldOrLossMs: Long = 0L,
     val mistakes: List<TilawaMistake> = emptyList(),
     val latestAlert: TilawaMistake? = null,
     val engineError: String? = null
@@ -750,7 +752,9 @@ class TilawaRecitationEngine(private val appContext: Context) {
                 when (ev.optString("type")) {
                     "position" -> {
                         val trState = ev.optString("state", "acquiring")
+                        val hasHoldOrLoss = ev.optString("hold") == "start" || trState != "locked"
                         val observed = ev.optJSONArray("observed")
+                        val nowMs = System.currentTimeMillis()
                         var pos: TilawaWordPosition? = null
                         if (observed != null && observed.length() > 0) {
                             val top = observed.optJSONObject(0)
@@ -760,7 +764,8 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                     surah = wordObj.optInt("surah", 0),
                                     ayah = wordObj.optInt("ayah", 0),
                                     word = wordObj.optInt("word", 0),
-                                    confidence = top.optDouble("confidence", 0.0).toFloat()
+                                    confidence = top.optDouble("confidence", 0.0).toFloat(),
+                                    timestampMs = nowMs
                                 )
                             }
                         } else if (trState == "locked") {
@@ -770,13 +775,15 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                     surah = expObj.optInt("surah", 0),
                                     ayah = expObj.optInt("ayah", 0),
                                     word = expObj.optInt("word", 0),
-                                    confidence = 1f
+                                    confidence = 1f,
+                                    timestampMs = nowMs
                                 )
                             }
                         }
                         _state.update { current ->
                             current.copy(
                                 trackingState = trState,
+                                lastHoldOrLossMs = if (hasHoldOrLoss) nowMs else current.lastHoldOrLossMs,
                                 activeWord = if (pos != null && pos.surah in 1..114 && pos.ayah > 0) pos else current.activeWord
                             )
                         }
@@ -786,16 +793,18 @@ class TilawaRecitationEngine(private val appContext: Context) {
                         val id = ev.optString("id", "")
                         val stateStr = ev.optString("state", "")
                         val errorClass = ev.optString("errorClass", "wrong_word")
+                        val confidence = ev.optDouble("confidence", 0.5).toFloat()
                         if (id.isBlank()) return
 
-                        if (stateStr == "resolved" || stateStr == "uncertain") {
+                        if (stateStr == "resolved") {
+                            // Reciter self-corrected this word — remove the highlight
                             _state.update { current ->
                                 current.copy(
                                     mistakes = current.mistakes.filterNot { it.id == id },
                                     latestAlert = if (current.latestAlert?.id == id) null else current.latestAlert
                                 )
                             }
-                        } else if (stateStr == "suspected" || stateStr == "confirmed") {
+                        } else if (stateStr == "suspected" || stateStr == "confirmed" || stateStr == "uncertain") {
                             val loc = ev.optJSONObject("location")
                             val ref = loc?.optJSONObject("from") ?: loc
                             val toObj = loc?.optJSONObject("to")
@@ -817,11 +826,20 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                     isConfirmed = stateStr == "confirmed"
                                 )
                                 _state.update { current ->
-                                    val filtered = current.mistakes.filterNot { it.id == id }
-                                    current.copy(
-                                        mistakes = filtered + mistake,
-                                        latestAlert = if (stateStr == "confirmed") mistake else current.latestAlert
-                                    )
+                                    val alreadyPresent = current.mistakes.any { it.id == id }
+                                    // Keep existing suspected mistakes even if sealed 'uncertain' (e.g. non-Mushaf
+                                    // altered words or misfit-hold seal). Only ignore brand-new ultra-low-confidence uncertain noise.
+                                    if (stateStr == "uncertain" && !alreadyPresent && confidence < 0.28f) {
+                                        current
+                                    } else {
+                                        val filtered = current.mistakes.filterNot { it.id == id }
+                                        current.copy(
+                                            mistakes = filtered + mistake,
+                                            latestAlert = if (stateStr == "confirmed" || (!alreadyPresent && errorClass == "wrong_word")) {
+                                                mistake
+                                            } else current.latestAlert
+                                        )
+                                    }
                                 }
                             }
                         }

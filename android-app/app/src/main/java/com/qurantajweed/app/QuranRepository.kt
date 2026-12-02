@@ -408,6 +408,22 @@ class QuranRepository(private val context: Context) {
         prefs.edit().putFloat("voice_highlight_opacity", opacity.coerceIn(0.15f, 1.0f)).apply()
     }
 
+    fun isVoiceVibrateEnabled(): Boolean {
+        return prefs.getBoolean("voice_vibrate_enabled", false)
+    }
+
+    fun saveVoiceVibrateEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("voice_vibrate_enabled", enabled).apply()
+    }
+
+    fun getVoiceVibrateStrength(): Float {
+        return prefs.getFloat("voice_vibrate_strength", 0.65f).coerceIn(0.15f, 1.0f)
+    }
+
+    fun saveVoiceVibrateStrength(strength: Float) {
+        prefs.edit().putFloat("voice_vibrate_strength", strength.coerceIn(0.15f, 1.0f)).apply()
+    }
+
     // Persistence: Last Read Position
     fun getLastReadPosition(): Pair<Int, Int>? {
         val sid = prefs.getInt("last_surah_id", 0)

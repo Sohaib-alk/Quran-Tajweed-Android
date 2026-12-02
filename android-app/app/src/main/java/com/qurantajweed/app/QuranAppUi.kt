@@ -1019,6 +1019,9 @@ fun ContinuousReaderScreen(
     voiceFollowEnabled: Boolean,
     voiceMistakesEnabled: Boolean,
     voiceHighlightOpacity: Float,
+    voiceVibrateEnabled: Boolean,
+    voiceVibrateStrength: Float,
+    onVibrateAlert: (Float) -> Unit,
     onRequestMicPermission: (onGranted: () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
@@ -1145,10 +1148,21 @@ fun ContinuousReaderScreen(
             var lastTrackedOrientation by remember(surahId) { mutableIntStateOf(configuration.orientation) }
             var lastTrackedFontSize by remember(surahId) { mutableFloatStateOf(fontSizeSp) }
 
-            // Voice-driven scrolling + fast jumped-ayah/word skip detection
+            // Voice-driven scrolling + fast altered-word (RED) & skipped-word/ayah (YELLOW) detection + vibration
             var lastVoiceScrolledLine by remember(surahId) { mutableIntStateOf(-1) }
             var lastLockedPos by remember(surahId) { mutableStateOf<TilawaWordPosition?>(null) }
             val jumpedSkippedWords = remember(surahId) { mutableStateMapOf<String, String>() }
+            val vibratedMistakeIds = remember(surahId) { mutableSetOf<String>() }
+            var lastVibrateMs by remember(surahId) { mutableLongStateOf(0L) }
+
+            fun triggerAlertVibrationIfEnabled() {
+                if (!voiceMistakesEnabled || !voiceVibrateEnabled) return
+                val now = System.currentTimeMillis()
+                if (now - lastVibrateMs >= 600L) {
+                    lastVibrateMs = now
+                    onVibrateAlert(voiceVibrateStrength)
+                }
+            }
 
             // Reset jump-skip marks when listening restarts or mistakes are disabled/cleared
             LaunchedEffect(tilawaState.isListening, voiceMistakesEnabled, tilawaState.mistakes.isEmpty()) {
@@ -1157,9 +1171,25 @@ fun ContinuousReaderScreen(
                 }
                 if (!voiceMistakesEnabled) {
                     jumpedSkippedWords.clear()
+                    vibratedMistakeIds.clear()
                     tilawaEngine.clearMistakes()
                 } else if (tilawaState.mistakes.isEmpty() && !tilawaState.isListening) {
                     jumpedSkippedWords.clear()
+                    vibratedMistakeIds.clear()
+                }
+            }
+
+            // Vibrate whenever the Tilawa checker reports a new mistake or skip
+            LaunchedEffect(tilawaState.mistakes, voiceMistakesEnabled, voiceVibrateEnabled, voiceVibrateStrength) {
+                if (!voiceMistakesEnabled || !voiceVibrateEnabled) return@LaunchedEffect
+                var hasNew = false
+                for (m in tilawaState.mistakes) {
+                    if (m.surah == surahId && vibratedMistakeIds.add(m.id)) {
+                        hasNew = true
+                    }
+                }
+                if (hasNew) {
+                    triggerAlertVibrationIfEnabled()
                 }
             }
 
@@ -1174,23 +1204,70 @@ fun ContinuousReaderScreen(
                 }
                 if (centeredLines.isEmpty()) return@LaunchedEffect
 
-                // Detect skipped words or entire skipped ayahs immediately when locked position jumps forward
+                // Detect altered/mispronounced words (RED) vs skipped words/ayahs (YELLOW) when locked position advances
                 if (voiceMistakesEnabled && tilawaState.trackingState == "locked") {
                     val prev = lastLockedPos
-                    // If reciter goes back and recites a previously skipped word, clear its yellow highlight
+                    // If reciter goes back and recites a previously marked word, clear its highlight
                     jumpedSkippedWords.remove(pos.wordKey)
                     if (prev != null && prev.surah == surahId) {
-                        val jumpedAyahs = pos.ayah > prev.ayah + 1
-                        val skippedEndOfPrevAyah = pos.ayah == prev.ayah + 1 &&
-                            (verses.find { it.verseNumber == prev.ayah }?.words?.size ?: 0) - prev.word >= 2
-                        val jumpedWordsSameAyah = pos.ayah == prev.ayah && pos.word > prev.word + 2
-                        if (jumpedAyahs || skippedEndOfPrevAyah || jumpedWordsSameAyah) {
+                        val dtMs = (pos.timestampMs - prev.timestampMs).coerceAtLeast(0L)
+                        val hadHoldOrLossBetween = tilawaState.lastHoldOrLossMs in prev.timestampMs..pos.timestampMs
+
+                        val gapKeys = mutableListOf<String>()
+                        if (pos.ayah > prev.ayah || (pos.ayah == prev.ayah && pos.word > prev.word + 1)) {
                             for (v in verses) {
                                 if (v.verseNumber < prev.ayah || v.verseNumber > pos.ayah) continue
                                 val wStart = if (v.verseNumber == prev.ayah) prev.word + 1 else 1
                                 val wEnd = if (v.verseNumber == pos.ayah) pos.word - 1 else v.words.size
                                 for (wIdx in wStart..wEnd) {
-                                    jumpedSkippedWords["$surahId:${v.verseNumber}:$wIdx"] = "skipped_passage"
+                                    gapKeys.add("$surahId:${v.verseNumber}:$wIdx")
+                                }
+                            }
+                        }
+
+                        if (gapKeys.isNotEmpty()) {
+                            val gapCount = gapKeys.size
+                            val checkerFlaggedWrongInGap = tilawaState.mistakes.any { m ->
+                                m.surah == surahId && !m.isSkip && m.wordKey in gapKeys
+                            }
+                            val jumpedAyahs = pos.ayah > prev.ayah + 1
+                            val isSameAyah = pos.ayah == prev.ayah
+
+                            // Classify gap:
+                            // - 1 word in same ayah: mark RED only if checker flagged it or tracker stalled/held for >= 900ms
+                            // - 2+ words in same ayah: RED if checker flagged wrong_word OR reciter spoke through the gap
+                            //   (long speaking time or tracker hold/loss); otherwise YELLOW (clean skip).
+                            // - Cross-ayah jump (1+ full ayahs skipped): YELLOW (skipped_passage), unless short end-of-ayah
+                            //   stall (<= 4 words) with hold/loss + speaking duration -> RED.
+                            val detectedClass: String? = when {
+                                isSameAyah && gapCount == 1 -> {
+                                    if (checkerFlaggedWrongInGap || (hadHoldOrLossBetween && dtMs >= 900L)) {
+                                        "wrong_word"
+                                    } else null
+                                }
+                                isSameAyah && gapCount >= 2 -> {
+                                    val spokeDuringGap = (hadHoldOrLossBetween && dtMs >= gapCount * 400L + 400L) ||
+                                        (dtMs >= gapCount * 550L + 600L)
+                                    if (checkerFlaggedWrongInGap || spokeDuringGap) "wrong_word" else "skipped_passage"
+                                }
+                                jumpedAyahs -> "skipped_passage"
+                                pos.ayah == prev.ayah + 1 && gapCount >= 2 -> {
+                                    val spokeEndOfAyah = gapCount <= 4 && hadHoldOrLossBetween && dtMs >= gapCount * 500L + 600L
+                                    if (checkerFlaggedWrongInGap || spokeEndOfAyah) "wrong_word" else "skipped_passage"
+                                }
+                                else -> null
+                            }
+
+                            if (detectedClass != null) {
+                                var addedAny = false
+                                for (k in gapKeys) {
+                                    if (jumpedSkippedWords[k] != detectedClass) {
+                                        jumpedSkippedWords[k] = detectedClass
+                                        addedAny = true
+                                    }
+                                }
+                                if (addedAny) {
+                                    triggerAlertVibrationIfEnabled()
                                 }
                             }
                         }
@@ -2400,6 +2477,11 @@ fun SettingsDialog(
     onVoiceMistakesEnabledChange: (Boolean) -> Unit,
     voiceHighlightOpacity: Float,
     onVoiceHighlightOpacityChange: (Float) -> Unit,
+    voiceVibrateEnabled: Boolean,
+    onVoiceVibrateEnabledChange: (Boolean) -> Unit,
+    voiceVibrateStrength: Float,
+    onVoiceVibrateStrengthChange: (Float) -> Unit,
+    onPreviewVibration: (Float) -> Unit,
     onExportBackupXml: () -> Unit,
     onImportBackupXml: () -> Unit,
     tilawaEngine: TilawaRecitationEngine,
@@ -3251,6 +3333,84 @@ fun SettingsDialog(
                                                     textAlign = TextAlign.Center
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+
+                                // 5. Vibration on Mistake/Skip Toggle + Strength Slider
+                                val canToggleVibrate = tilawaState.isModelDownloaded && voiceFollowEnabled && voiceMistakesEnabled
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = strings.voiceVibrateToggleTitle,
+                                            color = if (canToggleVibrate) PureWhite else SubtleText,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = strings.voiceVibrateToggleDesc,
+                                            color = SubtleText,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = canToggleVibrate && voiceVibrateEnabled,
+                                        enabled = canToggleVibrate,
+                                        onCheckedChange = { checked ->
+                                            if (canToggleVibrate) onVoiceVibrateEnabledChange(checked)
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = EmeraldAccent
+                                        )
+                                    )
+                                }
+
+                                if (canToggleVibrate && voiceVibrateEnabled) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        val vibPct = (voiceVibrateStrength * 100f).toInt().coerceIn(15, 100)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = strings.voiceVibrateStrengthTitle,
+                                                color = PureWhite,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "${strings.formatNumber(vibPct)}%",
+                                                color = EmeraldAccent,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Slider(
+                                                value = voiceVibrateStrength,
+                                                onValueChange = { onVoiceVibrateStrengthChange(it.coerceIn(0.15f, 1.0f)) },
+                                                onValueChangeFinished = { onPreviewVibration(voiceVibrateStrength) },
+                                                valueRange = 0.15f..1.0f,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = SliderDefaults.colors(
+                                                    thumbColor = EmeraldAccent,
+                                                    activeTrackColor = EmeraldAccent,
+                                                    inactiveTrackColor = PillBorder
+                                                )
+                                            )
                                         }
                                     }
                                 }
