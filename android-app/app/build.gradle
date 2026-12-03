@@ -20,8 +20,8 @@ android {
         applicationId "com.qurantajweed.app"
         minSdk 26
         targetSdk 36
-        versionCode 20
-        versionName "2.7.1"
+        versionCode 21
+        versionName "2.7.2"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Google Play (AAB) builds hide the external donation link (Play payments policy); GitHub APKs keep it.
@@ -110,8 +110,4 @@ dependencies {
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
-    testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'
-    androidTestImplementation 'androidx.test:runner:1.6.2'
-    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }

@@ -24,7 +24,6 @@ import android.webkit.WebViewClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,12 +103,6 @@ class TilawaRecitationEngine(private val appContext: Context) {
         private const val HOST_ORIGIN = "https://appassets.androidplatform.net"
         private const val SAMPLE_RATE = 16000
         private const val CHUNK_SAMPLES = 2560 // 160 ms at 16 kHz for faster real-time tracking & mistake detection
-        private const val RING_SECONDS = 180
-        /** The tracker locks on a word a little after it was said: the ayah audio starts this much earlier. */
-        private const val AYAH_LEAD_SAMPLES = (2.5 * SAMPLE_RATE).toInt()
-        const val LAHN_CLASS = "mispronounced"
-        /** A pause checks the words read so far once at least this many new ones were read. */
-        private const val PARTIAL_MIN_WORDS = 3
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -126,27 +119,6 @@ class TilawaRecitationEngine(private val appContext: Context) {
     private val ortLock = Any()
     private val cachedStateTensors = HashMap<String, OnnxTensor>()
     private var cachedRefText: String? = null
-
-    // --- Clear-mistake (lahn) check of each finished ayah ---------------------------------------------------------
-    /** The last [RING_SECONDS] of microphone audio, and how many samples were captured in total. */
-    private val ring = ShortArray(RING_SECONDS * SAMPLE_RATE)
-    private var ringTotal = 0L
-    private val ringLock = Any()
-    private val lahnChecker = LahnChecker(appContext)
-    /** One background thread at low priority: the check must never slow down live tracking. */
-    private val lahnDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread({
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            r.run()
-        }, "lahn-check")
-    }.asCoroutineDispatcher()
-    /** The ayah being recited: where its audio starts and which words the tracker followed in it. */
-    private class AyahRun(val surah: Int, val ayah: Int, val startSample: Long, var firstWord: Int, var lastWord: Int) {
-        /** Words up to here were already checked at a pause. */
-        var checkedTo = 0
-    }
-    private var currentRun: AyahRun? = null
-    private val runLock = Any()
 
     private var webView: WebView? = null
     private var hostContainer: ViewGroup? = null
@@ -386,7 +358,6 @@ class TilawaRecitationEngine(private val appContext: Context) {
     }
 
     fun stopListening() {
-        finishAyahRun(null)
         recordingJob?.cancel()
         recordingJob = null
         pendingStartAction = null
@@ -421,7 +392,7 @@ class TilawaRecitationEngine(private val appContext: Context) {
             try { ortSession?.close() } catch (_: Exception) {}
             ortSession = null
         }
-        scope.launch(lahnDispatcher) { lahnChecker.close() }.invokeOnCompletion { lahnDispatcher.close(); scope.cancel() }
+        scope.cancel()
     }
 
     private fun ensureOrtSessionLoaded() {
@@ -579,7 +550,6 @@ class TilawaRecitationEngine(private val appContext: Context) {
                         byteBuf[i * 2] = (s and 0xFF).toByte()
                         byteBuf[i * 2 + 1] = ((s ushr 8) and 0xFF).toByte()
                     }
-                    appendToRing(shortBuf, offset)
                     val rms = sqrt(sumSq / offset) / 32768.0
                     val level = (rms * 5.0).toFloat().coerceIn(0f, 1f)
                     _state.update { it.copy(micLevel = level) }
@@ -596,90 +566,6 @@ class TilawaRecitationEngine(private val appContext: Context) {
             } finally {
                 try { recorder.stop() } catch (_: Exception) {}
                 try { recorder.release() } catch (_: Exception) {}
-            }
-        }
-    }
-
-    private fun appendToRing(samples: ShortArray, count: Int) {
-        synchronized(ringLock) {
-            for (i in 0 until count) {
-                ring[((ringTotal + i) % ring.size).toInt()] = samples[i]
-            }
-            ringTotal += count
-        }
-    }
-
-    /** Audio samples [from, to) as floats, or null when they are no longer (or not yet) in the ring. */
-    private fun ringSlice(from: Long, to: Long): FloatArray? {
-        synchronized(ringLock) {
-            val start = maxOf(from, 0L)
-            val end = minOf(to, ringTotal)
-            if (end <= start || ringTotal - start > ring.size) return null
-            return FloatArray((end - start).toInt()) { ring[((start + it) % ring.size).toInt()] / 32768f }
-        }
-    }
-
-    private fun nowSample(): Long = synchronized(ringLock) { ringTotal }
-
-    /**
-     * The tracker is (locked) on [pos]. When it leaves an ayah for another, that ayah is checked for clear mistakes;
-     * when the reciter pauses ([hold]) in a long ayah, the words read so far are checked already.
-     */
-    private fun onLockedWord(pos: TilawaWordPosition, hold: Boolean) {
-        var partial: AyahRun? = null
-        var partialTo = 0
-        synchronized(runLock) {
-            val run = currentRun
-            if (run != null && run.surah == pos.surah && run.ayah == pos.ayah) {
-                run.firstWord = minOf(run.firstWord, pos.word)
-                run.lastWord = maxOf(run.lastWord, pos.word)
-                // The word at the pause itself waits for the end of the ayah (a stop changes how it ends).
-                val to = run.lastWord - 1
-                if (hold && to - maxOf(run.firstWord, run.checkedTo) >= PARTIAL_MIN_WORDS) {
-                    run.checkedTo = to
-                    partial = run
-                    partialTo = to
-                }
-                if (partial == null) return
-            }
-        }
-        val p = partial
-        if (p != null) launchCheck(p, nowSample(), partialTo, final = false) else finishAyahRun(pos)
-    }
-
-    /** Check the ayah being recited (if any) and, when [next] is given, start following that one. */
-    private fun finishAyahRun(next: TilawaWordPosition?) {
-        val now = nowSample()
-        val done: AyahRun?
-        synchronized(runLock) {
-            done = currentRun
-            currentRun = next?.let { AyahRun(it.surah, it.ayah, now - AYAH_LEAD_SAMPLES, it.word, it.word) }
-        }
-        if (done == null || done.lastWord <= done.firstWord) return
-        launchCheck(done, now, done.lastWord, final = true)
-    }
-
-    /**
-     * Check words [run].firstWord..[toWord] in the audio up to [endSample]. A final check (the ayah is done) replaces
-     * every mark it had: a corrected word loses its mark. A check at a pause only adds marks.
-     */
-    private fun launchCheck(run: AyahRun, endSample: Long, toWord: Int, final: Boolean) {
-        val audio = ringSlice(run.startSample, endSample) ?: return
-        scope.launch(lahnDispatcher) {
-            val found = try {
-                lahnChecker.check(run.surah, run.ayah, audio, run.firstWord, toWord)
-            } catch (t: Throwable) {
-                Log.e(TAG, "Lahn check failed for ${run.surah}:${run.ayah}", t)
-                null
-            } ?: return@launch
-            val prefix = "lahn:${run.surah}:${run.ayah}:"
-            _state.update { current ->
-                val kept = if (final) current.mistakes.filterNot { it.id.startsWith(prefix) } else current.mistakes
-                val taken = kept.map { it.wordKey }.toHashSet()
-                val added = found.keys.sorted()
-                    .filter { "${run.surah}:${run.ayah}:$it" !in taken }
-                    .map { w -> TilawaMistake(id = "$prefix$w", errorClass = LAHN_CLASS, surah = run.surah, ayah = run.ayah, word = w) }
-                current.copy(mistakes = kept + added, latestAlert = added.firstOrNull() ?: current.latestAlert)
             }
         }
     }
@@ -898,7 +784,6 @@ class TilawaRecitationEngine(private val appContext: Context) {
                                 )
                             }
                         }
-                        if (pos != null && pos.surah in 1..114 && pos.ayah > 0) onLockedWord(pos, ev.optString("hold") == "start")
                         _state.update { current ->
                             current.copy(
                                 trackingState = trState,
