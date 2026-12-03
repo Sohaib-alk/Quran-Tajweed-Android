@@ -321,7 +321,7 @@ val ArabicStrings = AppStrings(
     voiceFollowTitle = "التمرير بالصوت بدلاً من النزول التلقائي",
     voiceFollowDesc = "ينزل المصحف تلقائياً مع قراءتك كلمة بكلمة بناءً على صوتك فقط",
     voiceMistakesTitle = "تنبيهات أخطاء القراءة والتجاوز",
-    voiceMistakesDesc = "إظهار تنبيه عند الخطأ في كلمة أو تجاوز كلمة أو آية",
+    voiceMistakesDesc = "إظهار تنبيه عند الخطأ في كلمة أو في نطقها (حرف أو حركة) أو تجاوز كلمة أو آية",
     voiceModelTitle = "نموذج تتبع القراءة بدون اتصال (Tilawa v2 • 65 MB)",
     voiceModelOfflineDesc = "يُحمَّل لمرة واحدة فقط، وبعدها يعمل محلياً بالكامل لتتبع قراءتك وتمرير المصحف بدون إنترنت.",
     voiceModelReady = "محمّل وجاهز — يعمل محلياً بالكامل بدون اتصال بالإنترنت ✓",
@@ -345,6 +345,7 @@ val ArabicStrings = AppStrings(
             "omitted_word" -> "كلمة متجاوزة"
             "added_word" -> "كلمة زائدة"
             "skipped_passage" -> "تجاوز آيات"
+            "mispronounced" -> "خطأ في نطق الكلمة"
             else -> "تنبيه قراءة"
         }
     },
@@ -512,7 +513,7 @@ val EnglishStrings = AppStrings(
     voiceFollowTitle = "Voice-Driven Scrolling",
     voiceFollowDesc = "Scrolls automatically with your voice word-by-word instead of fixed speed",
     voiceMistakesTitle = "Highlight Reading Mistakes",
-    voiceMistakesDesc = "Alert on wrong, skipped, or extra words while reciting",
+    voiceMistakesDesc = "Alert on wrong, mispronounced (letter or vowel), skipped, or extra words while reciting",
     voiceModelTitle = "Offline Recitation Tracking Model (Tilawa v2 • 65 MB)",
     voiceModelOfflineDesc = "Downloaded once, then runs 100% offline on your device to follow your voice without internet.",
     voiceModelReady = "Downloaded & ready — works 100% offline ✓",
@@ -536,6 +537,7 @@ val EnglishStrings = AppStrings(
             "omitted_word" -> "Skipped word"
             "added_word" -> "Extra word"
             "skipped_passage" -> "Skipped passage"
+            "mispronounced" -> "Mispronounced word"
             else -> "Recitation alert"
         }
     },

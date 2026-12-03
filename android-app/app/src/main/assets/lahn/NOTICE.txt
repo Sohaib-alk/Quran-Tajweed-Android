@@ -1,0 +1,6 @@
+model-int8.onnx: HisnLabs Tajweed v2 (https://huggingface.co/HisnLabs/tajweed-v2), Apache License 2.0.
+Based on tarteel-ai/whisper-base-ar-quran (Apache-2.0), distilled from obadx/muaalem-model-v3_2 (MIT).
+
+ref-hafs.bin: expected phonetic script of each ayah, generated with quran-transcript
+(https://github.com/obadx/quran-transcript, MIT) from the Tanzil Quran Text (Uthmani, Version 1.1),
+Copyright (C) 2007-2024 Tanzil Project, https://tanzil.net. Used under the Tanzil license (verbatim text, with attribution).
