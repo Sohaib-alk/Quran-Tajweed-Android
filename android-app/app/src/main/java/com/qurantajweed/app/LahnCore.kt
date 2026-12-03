@@ -40,7 +40,7 @@ object LahnCore {
     private const val SOFT = LONG + "ڇں۾ـ۪ٲؙۜ"
     private const val ONSET = 3
     const val PAUSE_S = 0.2
-    const val DEFAULT_MIN_PROB = 0.9
+    const val DEFAULT_MIN_PROB = 0.8
 
     // ------------------------------------------------------------------------------------------------ features
     private const val N_FFT = 400
@@ -49,15 +49,35 @@ object LahnCore {
     private const val N_BINS = N_FFT / 2 + 1
 
     private val window = FloatArray(N_FFT) { (0.5 - 0.5 * cos(2.0 * PI * it / N_FFT)).toFloat() }
-    private val cosT = FloatArray(N_BINS * N_FFT)
-    private val sinT = FloatArray(N_BINS * N_FFT)
+    /** exp(-2πi j / 400): every twiddle factor of the mixed-radix (2 · 2 · 2 · 2 · 5 · 5) FFT below. */
+    private val twRe = DoubleArray(N_FFT) { cos(2.0 * PI * it / N_FFT) }
+    private val twIm = DoubleArray(N_FFT) { -sin(2.0 * PI * it / N_FFT) }
     private val melFilters: Array<FloatArray> = buildMelFilters()
 
-    init {
-        for (k in 0 until N_BINS) for (n in 0 until N_FFT) {
-            val a = 2.0 * PI * ((k.toLong() * n) % N_FFT) / N_FFT
-            cosT[k * N_FFT + n] = cos(a).toFloat()
-            sinT[k * N_FFT + n] = sin(a).toFloat()
+    /** In-place DFT of re/im (length n, a divisor of 400), recursive mixed radix 2 / 5. */
+    private fun fft(re: DoubleArray, im: DoubleArray, n: Int) {
+        if (n == 1) return
+        val p = if (n % 2 == 0) 2 else 5
+        val m = n / p
+        val subRe = Array(p) { r -> DoubleArray(m) { re[it * p + r] } }
+        val subIm = Array(p) { r -> DoubleArray(m) { im[it * p + r] } }
+        for (r in 0 until p) fft(subRe[r], subIm[r], m)
+        val step = N_FFT / n
+        for (k in 0 until n) {
+            var sr = 0.0
+            var si = 0.0
+            val km = k % m
+            for (r in 0 until p) {
+                val t = (r * k % n) * step
+                val wr = twRe[t]
+                val wi = twIm[t]
+                val yr = subRe[r][km]
+                val yi = subIm[r][km]
+                sr += yr * wr - yi * wi
+                si += yr * wi + yi * wr
+            }
+            re[k] = sr
+            im[k] = si
         }
     }
 
@@ -95,22 +115,15 @@ object LahnCore {
         }
         val frames = 1 + (padded.size - N_FFT) / HOP - 1  // the last STFT frame is dropped
         val mel = Array(N_MELS) { FloatArray(frames) }
-        val seg = FloatArray(N_FFT)
+        val re = DoubleArray(N_FFT)
+        val im = DoubleArray(N_FFT)
         val power = FloatArray(N_BINS)
         var maxLog = -Float.MAX_VALUE
         for (f in 0 until frames) {
             val o = f * HOP
-            for (n in 0 until N_FFT) seg[n] = padded[o + n] * window[n]
-            for (k in 0 until N_BINS) {
-                var re = 0f
-                var im = 0f
-                val base = k * N_FFT
-                for (n in 0 until N_FFT) {
-                    re += seg[n] * cosT[base + n]
-                    im -= seg[n] * sinT[base + n]
-                }
-                power[k] = re * re + im * im
-            }
+            for (n in 0 until N_FFT) { re[n] = (padded[o + n] * window[n]).toDouble(); im[n] = 0.0 }
+            fft(re, im, N_FFT)
+            for (k in 0 until N_BINS) power[k] = (re[k] * re[k] + im[k] * im[k]).toFloat()
             for (m in 0 until N_MELS) {
                 val filt = melFilters[m]
                 var s = 0f

@@ -32,7 +32,7 @@ const RESUME_WORDS = 2;
 const ISSUE_BEHIND = 2;
 const ISSUE_AHEAD = 2;
 /** In-order words past a skip that make it a mistake even before the engine confirms it. */
-const SHOW_AFTER_WORDS = 3;
+const SHOW_AFTER_WORDS = 2;
 /** Words past a shown mark, after going back to it, that make a self-correction. */
 const CORRECTED_AFTER_WORDS = 2;
 
@@ -191,7 +191,7 @@ export class RecitationGuard {
         // A wrong or added word needs the engine's confirmation (it heard the next word right). A skip is shown
         // once reading clearly went on past it.
         const skip = t.last.errorClass === "omitted_word" || t.last.errorClass === "skipped_passage";
-        const ready = t.engineState === "confirmed" ? past >= 1 : skip && !t.needsConfirm && past >= SHOW_AFTER_WORDS;
+        const ready = t.engineState === "confirmed" ? past >= 0 : skip && !t.needsConfirm && past >= SHOW_AFTER_WORDS;
         if (!this.unstable && at > t.to && ready) {
           t.shown = true;
           out.push({ ...t.last, state: "confirmed" });
@@ -228,7 +228,7 @@ export class RecitationGuard {
         else if (t.engineState === "resolved") t.raisedSeq = this.seq;
       }
       t.engineState = ev.state;
-      return [];
+      return ev.state === "confirmed" ? this.reviewNow() : [];
     }
     if (ev.state === "resolved" || ev.state === "uncertain") return [];
     const r = this.range(ev);
@@ -261,6 +261,11 @@ export class RecitationGuard {
     this.tracked.set(ev.id, {
       id: ev.id, from, to, last: ev, engineState: ev.state, shown: false, raisedSeq: this.seq, wentBack: false, needsConfirm: false,
     });
-    return [];
+    return ev.state === "confirmed" ? this.reviewNow() : [];
+  }
+
+  /** The engine just confirmed an issue: show it now if reading is already past it (no wait for the next word). */
+  private reviewNow(): EngineEvent[] {
+    return this.shown === null ? [] : this.review(this.shown, this.shown, undefined);
   }
 }

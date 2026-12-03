@@ -42,7 +42,7 @@ class LahnChecker(private val context: Context) {
             if (session == null) {
                 val e = OrtEnvironment.getEnvironment()
                 val bytes = context.assets.open(MODEL_ASSET).use { it.readBytes() }
-                val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }
+                val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1) }
                 session = e.createSession(bytes, opts)
                 env = e
             }

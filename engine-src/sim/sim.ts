@@ -135,7 +135,24 @@ export function run(
     events.push(...out, ...checker.end(out));
   }
   const guard = new RecitationGuard(index.words, { surah: passage?.surah ?? null });
-  const guarded = events.flatMap((e) => guard.push(e));
+  // Delay of each shown mark: from the moment the tracker first reached the marked word to the moment it is shown.
+  const reached = new Map<string, number>();
+  const delays: string[] = [];
+  const guarded = events.flatMap((e) => {
+    if (e.type === "position" && (e as PositionEvent).state === "locked") {
+      const w = (e as PositionEvent).observed[0]?.word ?? (e as PositionEvent).expected;
+      if (w && !reached.has(key(w))) reached.set(key(w), e.timeMs);
+    }
+    const out = guard.push(e);
+    for (const o of out) if (o.type === "checker" && (o as CheckerEvent).state === "confirmed") {
+      const c = o as CheckerEvent;
+      const loc = key((c.location as unknown as { from?: WordRef }).from ?? c.location);
+      const t0 = reached.get(loc);
+      delays.push(`${loc} ${c.errorClass} shown +${t0 === undefined ? "?" : ((e.timeMs - t0) / 1000).toFixed(2)}s`);
+    }
+    return out;
+  });
+  if (delays.length) console.log("  delays:", delays.join("; "));
   return { events, view: appView(events, opts.verbose), guarded: appView(guarded, opts.verbose) };
 }
 
