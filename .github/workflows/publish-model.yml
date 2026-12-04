@@ -1,0 +1,63 @@
+name: Publish voice model mirror
+
+# Mirrors the Tilawa v2 "full" model (CC BY 4.0) as a release of this repository, so the app and the web version can
+# download it from GitHub. Runs on a tag like model-v2-1. The file is fetched from the Tilawa project's own release and
+# checked against its published SHA-256 before it is republished, with the attribution CC BY 4.0 requires.
+
+on:
+  push:
+    tags:
+      - 'model-*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SOURCE: https://github.com/yazinsai/tilawa/releases/download/models-v2
+  FILE: tilawa-v2-full-c16-l128-int8-1.onnx
+  SHA256: 755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the model from the Tilawa release
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 -o "$FILE" "$SOURCE/$FILE"
+          curl -fsSL --retry 5 -o manifest.json "$SOURCE/tilawa-v2-full-c16-l128-int8-1.manifest.json"
+          echo "$SHA256  $FILE" | sha256sum -c -
+          test "$(stat -c %s "$FILE")" = "67805289"
+
+      - name: Write the attribution notice
+        run: |
+          cat > NOTICE-MODEL.txt <<'NOTICE'
+          Tilawa v2 "full" voice-recognition model (tilawa-v2-full-c16-l128-int8, version 1)
+
+          Mirror of the file published by the Tilawa project: https://github.com/yazinsai/tilawa (release "models-v2").
+          Unmodified (SHA-256 755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a).
+
+          The model weights are released under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), see the Tilawa
+          project's docs/model-card.md. The Tilawa code is MIT. Attribution: Tilawa by yazinsai.
+
+          The model is trained on data credited in the Tilawa project's NOTICE.md
+          (https://github.com/yazinsai/tilawa/blob/main/NOTICE.md), among others: tlog (tarteel-ai/tlog, Tarteel, CC-BY-4.0);
+          Salama1429/tarteel-ai-everyayah-Quran, azizbekphd/ikhlas_recitations, obadx/muaalem-annotated-v3, obadx/qdat and
+          sobolev210/quran-recitation-errors (MIT); fawazahmed0/quran-audio (CC0-1.0); rabah2026/Quran-Ayah-Corpus and
+          zaibihassan/Quranic-Recitation-Data (Apache-2.0). The Quran reference text derives from Tanzil (tanzil.net).
+          NOTICE
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          TAG="${TAG:-model-v2-1}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" manifest.json NOTICE-MODEL.txt --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$FILE" manifest.json NOTICE-MODEL.txt --repo "$GITHUB_REPOSITORY" \
+              --title "Voice model mirror (Tilawa v2 full, CC BY 4.0)" \
+              --notes "Unmodified mirror of the Tilawa v2 full model (CC BY 4.0, by the Tilawa project: https://github.com/yazinsai/tilawa). SHA-256 \`$SHA256\`. See NOTICE-MODEL.txt for attribution. The app downloads this file first and falls back to tilawa.dev." \
+              --latest=false
+          fi
