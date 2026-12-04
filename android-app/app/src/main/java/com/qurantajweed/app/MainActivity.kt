@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var repo: QuranRepository
     private lateinit var tilawaEngine: TilawaRecitationEngine
+    private lateinit var cloudSync: CloudSync
+    /** Bumped when another device's data was merged in, so the screen reloads the last-read position and bookmarks. */
+    private var remoteDataVersion by mutableIntStateOf(0)
     private var displayListener: DisplayManager.DisplayListener? = null
     private var lastBackPressTime = 0L
     private var pendingMicPermissionAction: (() -> Unit)? = null
@@ -51,7 +54,7 @@ class MainActivity : ComponentActivity() {
         val lang = AppLanguage.fromCode(repo.getAppLanguage())
         val strings = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
         try {
-            val xml = repo.exportReadingHistoryXml("2.5.2")
+            val xml = repo.exportReadingHistoryXml()
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(xml.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -156,6 +159,8 @@ class MainActivity : ComponentActivity() {
 
         repo = QuranRepository(applicationContext)
         tilawaEngine = TilawaRecitationEngine(applicationContext)
+        cloudSync = CloudSync(applicationContext, repo)
+        repo.addRemoteAppliedListener { runOnUiThread { remoteDataVersion++ } }
         (findViewById<android.view.ViewGroup>(android.R.id.content))?.let { rootContainer ->
             tilawaEngine.attachHostContainer(rootContainer)
         }
@@ -276,6 +281,16 @@ class MainActivity : ComponentActivity() {
                 bookmarks = repo.getBookmarks()
                 isReady = true
                 updateCameraCutoutPadding()
+                // Cloud sync: restore the Google sign-in (if any) and sync right away.
+                cloudSync.start()
+            }
+
+            // Data from another device was merged in: show it.
+            LaunchedEffect(remoteDataVersion) {
+                if (remoteDataVersion > 0) {
+                    lastRead = repo.getLastReadPosition()
+                    bookmarks = repo.getBookmarks()
+                }
             }
 
             CompositionLocalProvider(
@@ -463,6 +478,8 @@ class MainActivity : ComponentActivity() {
                             },
                             tilawaEngine = tilawaEngine,
                             repo = repo,
+                            cloudSync = cloudSync,
+                            onCloudSignIn = { cloudSync.signIn(this@MainActivity) },
                             onDismiss = {
                                 showSettingsDialog = false
                             }
@@ -543,6 +560,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.keepScreenOn = true
         applyFullScreen()
         updateCameraCutoutPadding()
+        if (::cloudSync.isInitialized) cloudSync.onForeground()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -570,6 +588,8 @@ class MainActivity : ComponentActivity() {
         if (::repo.isInitialized && activeSurahIdState in 1..114) {
             repo.commitLastReadPosition(activeSurahIdState, currentReadingVerseNumber)
         }
+        // Going to the background: send pending changes to the cloud now.
+        if (::cloudSync.isInitialized) cloudSync.onBackground()
     }
 
     override fun onDestroy() {

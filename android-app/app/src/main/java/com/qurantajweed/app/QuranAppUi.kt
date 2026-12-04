@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -2499,6 +2502,125 @@ private fun QuickJumpDialog(
 }
 
 @Composable
+private fun SettingsGroupTitle(text: String) {
+    Text(
+        text = text,
+        color = SubtleText,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.5.sp,
+        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)
+    )
+}
+
+@Composable
+private fun CloudAccountSection(
+    cloudSync: CloudSync,
+    onSignIn: () -> Unit,
+    strings: AppStrings,
+    sectionShape: RoundedCornerShape,
+    pillShape: RoundedCornerShape
+) {
+    val cloud by cloudSync.state.collectAsState()
+    val busy = cloud.status == CloudStatus.SIGNING_IN || cloud.status == CloudStatus.SYNCING
+    val timeText = cloud.lastSyncAtMs?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }
+    var statusText = ""
+    var statusIsError = false
+    when {
+        cloud.status == CloudStatus.SIGNING_IN -> statusText = strings.cloudSigningIn
+        cloud.status == CloudStatus.SYNCING -> statusText = strings.cloudSyncing
+        cloud.error != null -> {
+            statusIsError = true
+            statusText = when (cloud.error) {
+                "offline" -> strings.cloudErrorOffline
+                "no-google-account" -> strings.cloudErrorNoAccount
+                else -> strings.cloudErrorGeneric(cloud.error.orEmpty())
+            }
+        }
+        cloud.status == CloudStatus.SYNCED && timeText != null -> statusText = strings.cloudSyncedAt(timeText)
+    }
+    val statusColor = if (statusIsError) Color(0xFFF87171) else SubtleText
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(sectionShape)
+            .background(PillBackground.copy(alpha = 0.55f))
+            .border(1.dp, CardBorder, sectionShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(text = strings.cloudSectionTitle, color = EmeraldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        if (cloud.isSignedIn) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(EmeraldAccent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = (cloud.name.ifBlank { cloud.email }).take(1).uppercase(),
+                        color = EmeraldAccent,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = cloud.name, color = PureWhite, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text = cloud.email, color = SubtleText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (statusText.isNotEmpty()) {
+                Text(text = statusText, color = statusColor, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(pillShape)
+                        .background(EmeraldAccent.copy(alpha = 0.18f))
+                        .border(1.dp, EmeraldAccent, pillShape)
+                        .clickable(enabled = !busy) { cloudSync.syncNow(force = true) }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = strings.cloudSyncNowBtn, color = EmeraldAccent.copy(alpha = if (busy) 0.5f else 1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(pillShape)
+                        .background(CardSurface)
+                        .border(1.dp, PillBorder, pillShape)
+                        .clickable(enabled = !busy) { cloudSync.signOut() }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = strings.cloudSignOutBtn, color = PureWhite, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+            }
+            Text(text = strings.cloudSignedOutNote, color = SubtleText, fontSize = 11.sp, lineHeight = 15.sp)
+        } else {
+            Text(text = strings.cloudSectionDesc, color = SubtleText, fontSize = 11.5.sp, lineHeight = 16.sp)
+            if (statusText.isNotEmpty()) {
+                Text(text = statusText, color = statusColor, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(pillShape)
+                    .background(EmeraldAccent.copy(alpha = 0.18f))
+                    .border(1.dp, EmeraldAccent, pillShape)
+                    .clickable(enabled = !busy) { onSignIn() }
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = strings.cloudSignInBtn, color = EmeraldAccent.copy(alpha = if (busy) 0.5f else 1f), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
 fun SettingsDialog(
     currentTheme: AppTheme,
     onThemeSelect: (AppTheme) -> Unit,
@@ -2525,6 +2647,8 @@ fun SettingsDialog(
     onImportBackupXml: () -> Unit,
     tilawaEngine: TilawaRecitationEngine,
     repo: QuranRepository,
+    cloudSync: CloudSync,
+    onCloudSignIn: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val tilawaState by tilawaEngine.state.collectAsState()
@@ -2540,160 +2664,83 @@ fun SettingsDialog(
     val pillShape = RoundedCornerShape(12.dp)
 
     CompositionLocalProvider(LocalLayoutDirection provides appDir) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = androidx.compose.ui.window.DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true,
-                usePlatformDefaultWidth = false
-            )
-        ) {
-            Box(
+        // Settings is a full page drawn over the app (not a popup window): Back closes it.
+        androidx.activity.compose.BackHandler(onBack = onDismiss)
+        run {
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
-                contentAlignment = Alignment.Center
+                    .background(LocalThemeColors.current.background)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                Surface(
+                // 1. TOP BAR
+                Row(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.86f)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        ),
-                    shape = dialogShape,
-                    color = CardSurface,
-                    tonalElevation = 6.dp,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)
+                        .background(CardSurface)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        // 1. FIXED TOP HEADER
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(CardSurface)
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(EmeraldAccent.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("⚙", fontSize = 20.sp)
-                                }
-                                Column {
-                                    Text(
-                                        text = strings.settingsTitle,
-                                        color = PureWhite,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = strings.settingsSubtitle,
-                                        color = SubtleText,
-                                        fontSize = 11.5.sp
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(PillBackground)
-                                    .border(1.dp, PillBorder, CircleShape)
-                                    .clickable { onDismiss() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("✕", color = PureWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(CardBorder)
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(PillBackground)
+                            .border(1.dp, PillBorder, CircleShape)
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (strings.isArabic) "→" else "←",
+                            color = PureWhite,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                    }
+                    Column {
+                        Text(
+                            text = strings.settingsTitle,
+                            color = PureWhite,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = strings.settingsSubtitle,
+                            color = SubtleText,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
 
-                        // 2. CLEANLY GROUPED SCROLLABLE CONTENT
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            // --- SECTION 1: LANGUAGE ---
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(sectionCardShape)
-                                    .background(PillBackground.copy(alpha = 0.55f))
-                                    .border(1.dp, CardBorder, sectionCardShape)
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = strings.languageSectionTitle,
-                                    color = EmeraldAccent,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    val langOptions = listOf(
-                                        AppLanguage.SYSTEM to strings.langSystem,
-                                        AppLanguage.ARABIC to strings.langArabic,
-                                        AppLanguage.ENGLISH to strings.langEnglish
-                                    )
-                                    langOptions.forEach { (lang, label) ->
-                                        val selected = (lang == currentLanguage)
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(pillShape)
-                                                .background(if (selected) EmeraldAccent.copy(alpha = 0.18f) else CardSurface)
-                                                .border(
-                                                    width = if (selected) 1.5.dp else 1.dp,
-                                                    color = if (selected) EmeraldAccent else PillBorder,
-                                                    shape = pillShape
-                                                )
-                                                .clickable { onLanguageSelect(lang) }
-                                                .padding(vertical = 9.dp, horizontal = 6.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                color = if (selected) EmeraldAccent else PureWhite,
-                                                fontSize = 12.sp,
-                                                lineHeight = 16.sp,
-                                                textAlign = TextAlign.Center,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(CardBorder)
+                )
+
+                // 2. PAGE BODY (centered, max 720dp on wide screens)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 720.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        SettingsGroupTitle(strings.settingsGroupAccount)
+
+                        CloudAccountSection(cloudSync = cloudSync, onSignIn = onCloudSignIn, strings = strings, sectionShape = sectionCardShape, pillShape = pillShape)
+
+                        SettingsGroupTitle(strings.settingsGroupDisplay)
 
                             // --- SECTION 2: APPEARANCE (2x2 COMPACT GRID) ---
                             Column(
@@ -2757,6 +2804,62 @@ fun SettingsDialog(
                                     }
                                 }
                             }
+
+                            // --- SECTION 1: LANGUAGE ---
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(sectionCardShape)
+                                    .background(PillBackground.copy(alpha = 0.55f))
+                                    .border(1.dp, CardBorder, sectionCardShape)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = strings.languageSectionTitle,
+                                    color = EmeraldAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val langOptions = listOf(
+                                        AppLanguage.SYSTEM to strings.langSystem,
+                                        AppLanguage.ARABIC to strings.langArabic,
+                                        AppLanguage.ENGLISH to strings.langEnglish
+                                    )
+                                    langOptions.forEach { (lang, label) ->
+                                        val selected = (lang == currentLanguage)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(pillShape)
+                                                .background(if (selected) EmeraldAccent.copy(alpha = 0.18f) else CardSurface)
+                                                .border(
+                                                    width = if (selected) 1.5.dp else 1.dp,
+                                                    color = if (selected) EmeraldAccent else PillBorder,
+                                                    shape = pillShape
+                                                )
+                                                .clickable { onLanguageSelect(lang) }
+                                                .padding(vertical = 9.dp, horizontal = 6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) EmeraldAccent else PureWhite,
+                                                fontSize = 12.sp,
+                                                lineHeight = 16.sp,
+                                                textAlign = TextAlign.Center,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                        SettingsGroupTitle(strings.settingsGroupReading)
 
                             // --- SECTION 3: MUSHAF & READING ---
                             Column(
@@ -3070,6 +3173,8 @@ fun SettingsDialog(
                                     }
                                 }
                             }
+
+                        SettingsGroupTitle(strings.settingsGroupVoice)
 
                             // --- SECTION 3.5: LOCAL AI VOICE RECITATION TRACKING (TILAWA V2 FULL) ---
                             Column(
@@ -3455,6 +3560,8 @@ fun SettingsDialog(
                                 }
                             }
 
+                        SettingsGroupTitle(strings.settingsGroupData)
+
                             // --- SECTION 3.8: READING HISTORY & BOOKMARKS BACKUP (XML) ---
                             Column(
                                 modifier = Modifier
@@ -3519,6 +3626,8 @@ fun SettingsDialog(
                                     }
                                 }
                             }
+
+                        SettingsGroupTitle(strings.settingsGroupAbout)
 
                             // --- SECTION 4: KEEP SCREEN ON ---
                             Row(
@@ -3641,38 +3750,23 @@ fun SettingsDialog(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(1.dp)
-                                .background(CardBorder)
-                        )
-
-                        // 3. FIXED BOTTOM FOOTER
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(CardSurface)
-                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                                .padding(top = 8.dp, bottom = 12.dp)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(EmeraldAccent)
+                                .clickable { onDismiss() },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(EmeraldAccent)
-                                    .clickable { onDismiss() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = strings.saveAndBackButton,
-                                    color = if (LocalThemeColors.current.isDark) Color.Black else Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                text = strings.saveAndBackButton,
+                                color = if (LocalThemeColors.current.isDark) Color.Black else Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "1067287726163",
+    "project_id": "quran-tajweed-7e82f",
+    "storage_bucket": "quran-tajweed-7e82f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067287726163:android:03f275ba15fbc725e71ea6",
+        "android_client_info": {
+          "package_name": "com.qurantajweed.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1067287726163-u62utrr8nacoe1e32bbk3mv27jb492t6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.qurantajweed.app",
+            "certificate_hash": "633646abfecc1105c69454a1803ff9116038c0bc"
+          }
+        },
+        {
+          "client_id": "1067287726163-ei4c0dq6djvu0totkhq8qm7b12lqgmg4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD62oqDsdLFV54wIsMc7rzdMmYx49B3YqI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1067287726163-ei4c0dq6djvu0totkhq8qm7b12lqgmg4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067287726163:android:03f275ba15fbc725e71ea6",
+        "android_client_info": {
+          "package_name": "com.qurantajweed.app.debug"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1067287726163-ei4c0dq6djvu0totkhq8qm7b12lqgmg4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD62oqDsdLFV54wIsMc7rzdMmYx49B3YqI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1067287726163-ei4c0dq6djvu0totkhq8qm7b12lqgmg4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

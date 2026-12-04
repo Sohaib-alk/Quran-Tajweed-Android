@@ -120,7 +120,7 @@
     <header>
       <div class="brand">
         <h1>مصحف التجويد — سياسة الخصوصية</h1>
-        <p>Quran Tajweed (com.qurantajweed.app) • آخر تحديث: ديسمبر 2026</p>
+        <p>Quran Tajweed (com.qurantajweed.app) • آخر تحديث: 4 ديسمبر 2026</p>
       </div>
       <div class="nav-links">
         <a class="btn" href="index.html">الصفحة الرئيسية</a>
@@ -128,13 +128,14 @@
       </div>
     </header>
 
-    <span class="badge">لا نجمع بياناتك • بدون إعلانات • بدون تتبع</span>
+    <span class="badge">بدون إعلانات • بدون تتبع • المزامنة السحابية اختيارية</span>
 
     <div class="card">
       <h2>1. ملخص الخصوصية</h2>
       <p>
         تطبيق <strong>مصحف التجويد (Quran Tajweed)</strong> تطبيق مجاني مفتوح المصدر مخصص لقراءة القرآن الكريم بأحكام التجويد الملوّنة.
-        نحن نحترم خصوصيتك بشكل كامل: <strong>لا نجمع، ولا نخزن، ولا نبيع، ولا نشارك أي بيانات شخصية</strong> على أي خوادم خارجية.
+        نحن نحترم خصوصيتك: <strong>لا نبيع بياناتك ولا نشاركها مع أي جهة</strong>، ولا نستخدم أي تحليلات أو تتبع. كل شيء يبقى على جهازك،
+        إلا إذا اخترت بنفسك تسجيل الدخول بحساب جوجل لتفعيل <strong>المزامنة السحابية الاختيارية</strong> (انظر القسم 4).
       </p>
     </div>
 
@@ -151,7 +152,7 @@
       <h2>3. الاتصال بالإنترنت (INTERNET)</h2>
       <ul>
         <li>يعمل التطبيق بالكامل <strong>بدون اتصال بالإنترنت</strong> لقراءة المصحف، والبحث، والعلامات المرجعية، وتتبع القراءة بعد تنزيل النموذج.</li>
-        <li>يُستخدم إذن الإنترنت <strong>فقط</strong> عندما يختار المستخدم يدوياً تنزيل ملف نموذج تتبع القراءة الصوتي (<code>tilawa-v2</code>) من الخادم الرسمي (<code>tilawa.dev</code>) مرة واحدة لحفظه محلياً على الجهاز.</li>
+        <li>يُستخدم الإنترنت <strong>فقط</strong> في أمرين يختارهما المستخدم: (1) تنزيل ملف نموذج تتبع القراءة الصوتي (<code>tilawa-v2</code>) من الخادم الرسمي (<code>tilawa.dev</code>) مرة واحدة، (2) المزامنة السحابية إذا سجّل الدخول بحساب جوجل (القسم 4).</li>
       </ul>
     </div>
 
@@ -161,19 +162,27 @@
         يحتفظ التطبيق محلياً على جهازك فقط بإعداداتك (حجم الخط، الثيم، إعدادات التجويد والاهتزاز، آخر موضع قراءة، والعلامات المرجعية).
         يمكنك تصدير سجل القراءة والعلامات المرجعية واستعادتها عبر ملف XML محلي تختار مكانه بنفسك، ويمكنك حذف كافة البيانات في أي وقت بحذف بيانات التطبيق من إعدادات أندرويد.
       </p>
+      <h3 style="margin: 14px 0 6px;">المزامنة السحابية (اختيارية)</h3>
+      <ul>
+        <li>لا تعمل إلا إذا ضغطت بنفسك على «تسجيل الدخول بحساب جوجل» في الإعدادات. بدونها لا يُرسَل أي شيء.</li>
+        <li><strong>ما يُحفظ:</strong> اسمك وبريدك الإلكتروني من حساب جوجل (للتعرّف على حسابك)، ونسخة XML فيها <strong>آخر موضع قراءة والعلامات المرجعية فقط</strong>. لا تُرسَل الإعدادات الأخرى، ولا الصوت أبدًا.</li>
+        <li><strong>أين:</strong> في خدمات Google Firebase (المصادقة وقاعدة Cloud Firestore) ضمن مشروع المطوّر، وهي مشفّرة أثناء النقل. قواعد الأمان تسمح <strong>لحسابك وحده</strong> بقراءة نسختك وكتابتها.</li>
+        <li><strong>الغرض الوحيد:</strong> مزامنة آخر قراءة والعلامات بين جوالك ونسخة الويب. لا نستخدمها في أي غرض آخر ولا نشاركها مع أحد.</li>
+        <li><strong>الحذف:</strong> «تسجيل الخروج» يوقف المزامنة وتبقى بياناتك على جهازك. ولحذف نسختك السحابية نهائيًا، راسلنا عبر صفحة GitHub أدناه وسنحذفها.</li>
+      </ul>
     </div>
 
     <div class="card">
       <h2>5. الإعلانات والتحليلات والجهات الخارجية</h2>
       <p>
-        لا يحتوي التطبيق على أي إعلانات، ولا أدوات تحليلات (Analytics)، ولا مكتبات تتبع، ولا يتطلب إنشاء حساب أو تسجيل دخول.
+        لا يحتوي التطبيق على أي إعلانات، ولا أدوات تحليلات (Analytics)، ولا مكتبات تتبع، ولا يتطلب إنشاء حساب لاستخدامه. تسجيل الدخول بجوجل <strong>اختياري</strong> ويخدم المزامنة فقط. يستخدم التطبيق خدمات Firebase للمصادقة والتخزين فقط، دون Firebase Analytics.
       </p>
     </div>
 
     <div class="card">
       <h2>6. خصوصية الأطفال والتواصل معنا</h2>
       <p>
-        التطبيق مناسب لجميع الأعمار ولا يجمع أي معلومات من الأطفال أو البالغين.
+        التطبيق مناسب لجميع الأعمار، ولا يجمع أي معلومات إلا ما يختار المستخدم مزامنته عبر حساب جوجل كما هو موضح أعلاه.
         لأي استفسار أو دعم فني، يمكنك التواصل معنا عبر صفحة المشروع الرسمية على GitHub:
         <br />
         <a href="https://github.com/ksa402/Quran-Tajweed-Android/issues" target="_blank" rel="noopener">https://github.com/ksa402/Quran-Tajweed-Android/issues</a>
@@ -184,13 +193,13 @@
     <section id="english" class="en-section">
       <span class="badge">Zero Data Collection • No Ads • 100% On-Device Voice Processing</span>
       <h1 style="color: var(--emerald); margin-top: 6px;">Privacy Policy — Quran Tajweed</h1>
-      <p class="muted">Package: <code>com.qurantajweed.app</code> • Last Updated: December 2026</p>
+      <p class="muted">Package: <code>com.qurantajweed.app</code> • Last Updated: December 4, 2026</p>
 
       <div class="card">
         <h2>1. Overview</h2>
         <p>
           <strong>Quran Tajweed</strong> is a free, open-source Android application for reading the Holy Quran with color-coded Tajweed rules.
-          We do <strong>not</strong> collect, store, sell, or share any personal data, usage analytics, device identifiers, or user content.
+          We do <strong>not</strong> sell or share your data, and we use no analytics or tracking. Everything stays on your device unless you choose to sign in with Google to turn on the <strong>optional cloud sync</strong> (see section 4).
         </p>
       </div>
 
@@ -207,7 +216,7 @@
         <h2>3. Internet Permission (INTERNET)</h2>
         <ul>
           <li>Reading the Quran, searching, bookmarks, and voice tracking (once the model is downloaded) all work completely offline.</li>
-          <li>Internet access is used <strong>solely</strong> when the user manually taps "Download Voice Model" to fetch the open-source Tilawa ONNX acoustic model file from <code>https://tilawa.dev</code> for local offline use.</li>
+          <li>Internet access is used <strong>solely</strong> for two things you choose: (1) tapping "Download Voice Model" to fetch the open-source Tilawa ONNX acoustic model file from <code>https://tilawa.dev</code> once, and (2) the optional cloud sync if you sign in with Google (section 4).</li>
         </ul>
       </div>
 
@@ -217,19 +226,27 @@
           Your preferences (theme, font size, last read position, bookmarks, and voice/vibration settings) are stored strictly on your device using Android local storage.
           The optional XML export/import feature writes or reads a file only at the location you explicitly choose through Android's system file picker.
         </p>
+        <h3 style="margin: 14px 0 6px;">Optional cloud sync</h3>
+        <ul>
+          <li>It runs only if you tap "Sign in with Google" in Settings. Without it, nothing is sent.</li>
+          <li><strong>What is stored:</strong> your name and email from your Google account (to identify your account) and an XML copy of <strong>your last reading position and bookmarks only</strong>. Other settings are not sent, and audio never is.</li>
+          <li><strong>Where:</strong> Google Firebase (Authentication and Cloud Firestore) in the developer's project, encrypted in transit. Security rules let <strong>only your account</strong> read or write your copy.</li>
+          <li><strong>Sole purpose:</strong> syncing your last reading position and bookmarks between your phone and the web version. It is not used for anything else and is shared with no one.</li>
+          <li><strong>Deletion:</strong> "Sign out" stops syncing and your data stays on your device. To delete your cloud copy permanently, contact us through the GitHub page below and we will delete it.</li>
+        </ul>
       </div>
 
       <div class="card">
-        <h2>5. No Ads, No Tracking, No Accounts</h2>
+        <h2>5. No Ads, No Tracking, No Required Account</h2>
         <p>
-          Quran Tajweed contains no advertisements, no third-party analytics SDKs, no crash-reporting trackers, and requires no login or account.
+          Quran Tajweed contains no advertisements, no third-party analytics SDKs, no crash-reporting trackers, and requires no account to use. Signing in with Google is <strong>optional</strong> and only serves cloud sync. Firebase is used for Authentication and storage only, without Firebase Analytics.
         </p>
       </div>
 
       <div class="card">
         <h2>6. Children's Privacy &amp; Contact</h2>
         <p>
-          This application is suitable for all ages and does not collect any personal information from anyone, including children under 13.
+          This application is suitable for all ages and collects no personal information except what a user chooses to sync through their Google account, as described above.
           For support or privacy inquiries, please contact the developer via GitHub:
           <br />
           <a href="https://github.com/ksa402/Quran-Tajweed-Android/issues" target="_blank" rel="noopener">https://github.com/ksa402/Quran-Tajweed-Android/issues</a>

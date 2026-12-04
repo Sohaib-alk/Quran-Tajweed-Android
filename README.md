@@ -97,3 +97,9 @@ cd android-app
 
 If you find this project helpful, you can support its development here:
 - **Buy Me a Coffee:** https://buymeacoffee.com/ksa402
+
+## ☁️ المزامنة السحابية بحساب جوجل / Cloud sync with Google
+
+سجّل الدخول من **الإعدادات ← الحساب والمزامنة السحابية** لمزامنة آخر قراءة والعلامات المرجعية تلقائيًا بين الجوال و[نسخة الويب](https://ksa402.github.io/Quran-Tajweed-Web/). اختيارية، ولا تُرسَل إلا هذه البيانات (XML) إلى حسابك.
+
+Sign in from **Settings → Account & Cloud Sync** to keep your last reading position and bookmarks in sync with the [web version](https://ksa402.github.io/Quran-Tajweed-Web/). It is optional and sends only that XML to your own account (Firebase Auth + Cloud Firestore, free plan, no analytics). Rules and setup live in the web repo (`firestore.rules`).

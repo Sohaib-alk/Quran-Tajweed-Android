@@ -1,0 +1,91 @@
+package com.qurantajweed.app
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The cloud-sync merge rules on a real device (same cases as the web app's checks). */
+@RunWith(AndroidJUnit4::class)
+class CloudMergeTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var repo: QuranRepository
+
+    @Before
+    fun setUp() {
+        ctx.getSharedPreferences("quran_native_oled_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        repo = QuranRepository(ctx)
+    }
+
+    private fun xml(last: Triple<Int, Int, Long>?, vararg bms: Array<Any>): String {
+        val lr = last?.let { """<lastRead surah="${it.first}" verse="${it.second}" updatedAt="${it.third}"/>""" } ?: ""
+        val b = bms.joinToString("") { """<bookmark surah="${it[0]}" verse="${it[1]}" timestamp="${it[2]}"${if (it.size > 3) " deleted=\"1\"" else ""}/>""" }
+        return """<?xml version="1.0"?><quran_tajweed_backup format="2">$lr<bookmarks>$b</bookmarks></quran_tajweed_backup>"""
+    }
+
+    @Test fun emptyCloudNeedsPush() {
+        repo.toggleBookmark(2, 255)
+        val (changed, push) = repo.mergeCloudXml(null)
+        assertFalse(changed); assertTrue(push)
+    }
+
+    @Test fun newerCloudLastReadAndBookmarkArrive() {
+        repo.saveLastReadPosition(2, 10)
+        val now = System.currentTimeMillis()
+        val (changed, _) = repo.mergeCloudXml(xml(Triple(18, 5, now + 5000), arrayOf(36, 1, now - 1000)))
+        assertTrue(changed)
+        assertEquals(Pair(18, 5), repo.getLastReadPosition())
+        assertTrue(repo.getBookmarks().any { it.verseKey == "36:1" })
+    }
+
+    @Test fun newerLocalLastReadIsKeptAndPushed() {
+        repo.saveLastReadPosition(3, 7)
+        val (_, push) = repo.mergeCloudXml(xml(Triple(2, 1, System.currentTimeMillis() - 100_000)))
+        assertEquals(Pair(3, 7), repo.getLastReadPosition()); assertTrue(push)
+    }
+
+    @Test fun remoteDeletionRemovesBookmark() {
+        repo.toggleBookmark(55, 13)
+        val created = repo.getBookmarks()[0].timestamp
+        val (changed, _) = repo.mergeCloudXml(xml(null, arrayOf(55, 13, created + 60_000, true)))
+        assertTrue(changed); assertTrue(repo.getBookmarks().isEmpty())
+    }
+
+    @Test fun localDeletionBeatsOlderCloudCopyAndKeepsTombstone() {
+        repo.toggleBookmark(67, 1)
+        val t1 = repo.getBookmarks()[0].timestamp
+        Thread.sleep(5)
+        repo.removeBookmark(67, 1)
+        val (_, push) = repo.mergeCloudXml(xml(null, arrayOf(67, 1, t1)))
+        assertTrue(repo.getBookmarks().isEmpty()); assertTrue(push)
+        assertTrue(repo.exportCloudXml().contains("deleted=\"1\""))
+        assertFalse(repo.exportReadingHistoryXml().contains("deleted="))
+        Thread.sleep(5)
+        repo.toggleBookmark(67, 1)
+        assertEquals(1, repo.getBookmarks().size)
+    }
+
+    @Test fun mergeWithOwnExportIsNoOp() {
+        repo.saveLastReadPosition(4, 2); repo.toggleBookmark(5, 5); repo.toggleBookmark(6, 6); repo.removeBookmark(6, 6)
+        val (changed, push) = repo.mergeCloudXml(repo.exportCloudXml())
+        assertFalse(changed); assertFalse(push)
+    }
+
+    @Test fun oldFormatFileStillImports() {
+        val (last, count) = repo.importReadingHistoryXml(
+            """<?xml version="1.0"?><quran_tajweed_backup><lastRead surah="1" verse="3"/><bookmarks><bookmark surah="2" verse="2" timestamp="1700000000000"/></bookmarks></quran_tajweed_backup>"""
+        )
+        assertEquals(Pair(1, 3), last); assertEquals(1, count)
+        assertEquals(1, repo.getBookmarks().size)
+    }
+
+    @Test fun invalidXmlThrows() {
+        var threw = false
+        try { repo.mergeCloudXml("<not xml") } catch (_: Exception) { threw = true }
+        assertTrue(threw)
+    }
+}
