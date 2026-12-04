@@ -3,9 +3,10 @@
 > **100% Offline • On-Device AI Voice Tracking (Tilawa v2 Full) • FOSS (MIT) • Material 3 • 604 Madinah Mushaf Fonts • Arabic & English (RTL / LTR)**
 
 - **Package ID:** `com.qurantajweed.app`
-- **Version:** `2.4.0` (`versionCode: 12`)
+- **Version:** `2.7.2`
 - **Min SDK:** Android 8.0 (API 26) • **Target SDK:** Android 15 (API 35)
 - **License:** [MIT](./LICENSE)
+- **🌐 نسخة الويب (جرّب التطبيق مباشرة من المتصفح) / Live Web Version:** **[ksa402.github.io/Quran-Tajweed-Web](https://ksa402.github.io/Quran-Tajweed-Web/)** ([المستودع / Source Repo](https://github.com/ksa402/Quran-Tajweed-Web))
 - **FOSS Store Metadata:** Full [Fastlane Metadata](./fastlane/metadata/android) & [`.fdroid.yml`](./.fdroid.yml) included for **Obtainium**, **Neo Store**, **Droid-ify**, **Orion**, **IzzyOnDroid**, and **F-Droid**.
 
 ---
@@ -35,9 +36,10 @@
 - **أدوات قراءة متقدمة:** نزول تلقائي بالسرعة أو بالصوت، تكبير وتصغير الخط، إشارات مرجعية، تذكير بسورة الكهف يوم الجمعة، وبحث سريع باسم السورة أو رقم الصفحة أو نص الآية (يدعم البحث مثل `2:255`).
 - **إبقاء الشاشة مضاءة:** تبقى الشاشة مضاءة تلقائياً أثناء التلاوة.
 
-### التحميل والتثبيت
-يمكنك تحميل ملف التطبيق من صفحة [الإصدارات (**Releases**)](../../releases/latest) أو إضافته في متاجر التطبيقات مفتوحة المصدر (مثل Obtainium / Neo Store / Orion):
-- آخر إصدار: **[صفحة الإصدارات (Releases)](../../releases/latest)** (`v2.4.0` • مضغوط ومحسن بـ R8)
+### التحميل والتثبيت / تجربة نسخة الويب
+- **تجربة التطبيق مباشرة عبر المتصفح (نسخة الويب الكاملة):** يمكنك استخدام وتجربة التطبيق بكامل مميزاته (بما فيها التتبع بالصوت عبر الذكاء الاصطناعي المحلي) مباشرة على موقع الويب: **[https://ksa402.github.io/Quran-Tajweed-Web/](https://ksa402.github.io/Quran-Tajweed-Web/)** (الكود المصدري: **[Quran-Tajweed-Web](https://github.com/ksa402/Quran-Tajweed-Web)**).
+- يمكنك تحميل ملف تطبيق الأندرويد من صفحة [الإصدارات (**Releases**)](../../releases/latest) أو إضافته في متاجر التطبيقات مفتوحة المصدر (مثل Obtainium / Neo Store / Orion):
+- آخر إصدار: **[صفحة الإصدارات (Releases)](../../releases/latest)** (`v2.7.2` • مضغوط ومحسن بـ R8)
 
 ### البناء من المصدر
 يتطلب JDK 17 أو أحدث وAndroid SDK 35.
@@ -66,9 +68,10 @@ An open-source, **100% offline** Android application (**Quran Tajweed**) for rea
 - **Smart Reader Tools:** Voice-driven or variable-speed auto-scroll, customizable font size, bookmarks, Friday Surah Al-Kahf reminder, quick Surah/Ayah jump modal, and fast search by Surah name (Arabic/English), page number, or verse key (e.g., `2:255`).
 - **Always-On Screen:** Keeps the display awake automatically while reading.
 
-### Download & Install
-Download the APK directly from the **[Releases](../../releases/latest)** tab or add this repository URL to **Obtainium / Neo Store / Orion**:
-- Latest APK: **[Releases](../../releases/latest)** (`v2.4.0` • R8-shrunk release build)
+### Download & Install / Try the Web Version
+- **Try directly in your browser (Full Web Edition):** You can try and use the full web version (including on-device AI voice recitation tracking) right here: **[https://ksa402.github.io/Quran-Tajweed-Web/](https://ksa402.github.io/Quran-Tajweed-Web/)** (Source repo: **[Quran-Tajweed-Web](https://github.com/ksa402/Quran-Tajweed-Web)**).
+- Download the Android APK directly from the **[Releases](../../releases/latest)** tab or add this repository URL to **Obtainium / Neo Store / Orion**:
+- Latest APK: **[Releases](../../releases/latest)** (`v2.7.2` • R8-shrunk release build)
 
 ### Build from Source
 Requires JDK 17 or newer and Android SDK 35.
