@@ -77,5 +77,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" Quran-Tajweed-*.apk --clobber
           else
-            gh release create "$TAG" Quran-Tajweed-*.apk --title "Quran Tajweed ${TAG}" --generate-notes
+            if [ -f "release-notes/${TAG}.md" ]; then NOTES="--notes-file release-notes/${TAG}.md"; else NOTES="--generate-notes"; fi
+            gh release create "$TAG" Quran-Tajweed-*.apk --title "Quran Tajweed ${TAG}" $NOTES
           fi
