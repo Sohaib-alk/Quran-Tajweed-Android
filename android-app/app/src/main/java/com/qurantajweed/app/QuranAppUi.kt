@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1473,8 +1474,21 @@ fun ContinuousReaderScreen(
                 }
             }
 
-            // 3. Reading history: a verse that stays in front of the reader long enough counts as read
-            LaunchedEffect(currentReadingVerseNumber, surahId) {
+            // 3. Reading history. Two things decide which verses count as read:
+            //  - Voice tracking on: the verses the tracker recognised (not wherever the screen happens to be).
+            //  - Scrolling (by hand or auto-scroll): a verse that stays in front of the reader long enough.
+            // While voice tracking runs the screen follows the voice, so scrolling does not count. After it stops,
+            // scrolling counts again only once the reader scrolls (or starts auto-scroll) themselves, so the verses
+            // the voice auto-scroll merely brought into view are not credited and the session ends where the voice did.
+            val voiceActive = tilawaState.isListening
+            var userActedSinceVoice by remember(surahId) { mutableStateOf(!tilawaState.isListening) }
+            LaunchedEffect(voiceActive) { if (voiceActive) userActedSinceVoice = false }
+            LaunchedEffect(autoScrollActive) { if (autoScrollActive) userActedSinceVoice = true }
+            LaunchedEffect(listState) {
+                listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) userActedSinceVoice = true }
+            }
+            LaunchedEffect(currentReadingVerseNumber, surahId, voiceActive, userActedSinceVoice) {
+                if (voiceActive || !userActedSinceVoice) return@LaunchedEffect
                 delay(ReadingLogCore.MIN_DWELL_MS)
                 if (!isLayoutTransitioning) {
                     // A session that starts here begins at the topmost verse on screen (the reader reads from the top).
@@ -1483,6 +1497,11 @@ fun ContinuousReaderScreen(
                         ?.tokens?.firstOrNull()?.verse?.verseNumber
                     repo.recordReading(surahId, currentReadingVerseNumber, topVerse)
                 }
+            }
+            LaunchedEffect(tilawaState.activeWord?.surah, tilawaState.activeWord?.ayah, tilawaState.trackingState, voiceActive) {
+                val pos = tilawaState.activeWord ?: return@LaunchedEffect
+                if (!voiceActive || tilawaState.trackingState != "locked" || pos.surah != surahId || pos.ayah < 1) return@LaunchedEffect
+                repo.recordReading(surahId, pos.ayah)
             }
 
             // Auto-hide bars when user manually drags/scrolls

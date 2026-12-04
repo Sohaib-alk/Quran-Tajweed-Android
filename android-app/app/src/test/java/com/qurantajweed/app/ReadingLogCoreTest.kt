@@ -92,4 +92,22 @@ class ReadingLogCoreTest {
         assertEquals(ReadingLogCore.MAX_LIVE_SESSIONS, pruned.size)
         assertFalse(pruned.any { it.id == "old" })
     }
+
+    @Test fun voiceOnlySessionRunsFromTheFirstToTheLastRecognisedVerse() {
+        var (list, active) = ReadingLogCore.credit(emptyList(), null, 2, 7, t0, ::id)   // first verse the tracker recognised
+        for (v in 8..12) { val r = ReadingLogCore.credit(list, active, 2, v, t0 + v * 5000L, ::id); list = r.first; active = r.second }
+        assertEquals(1, list.size); assertEquals(7, list[0].from); assertEquals(12, list[0].to)
+    }
+
+    @Test fun scrollThenVoiceThenScrollIsOneSessionWhoseEndFollowsTheLastSource() {
+        // 1) scrolling by hand: the session starts at the top verse on screen
+        var (list, active) = ReadingLogCore.credit(emptyList(), null, 2, 4, t0, ::id, startHint = 1)
+        assertEquals(1, list[0].from); assertEquals(4, list[0].to)
+        // 2) voice tracking takes over and recognises verses 5..9: same session, now ending where the voice stopped
+        for (v in 5..9) { val r = ReadingLogCore.credit(list, active, 2, v, t0 + 60_000L + v * 4000L, ::id); list = r.first; active = r.second }
+        assertEquals(1, list.size); assertEquals(1, list[0].from); assertEquals(9, list[0].to)
+        // 3) voice stopped; the reader scrolls on by hand to verse 14: the end follows
+        for (v in listOf(11, 14)) { val r = ReadingLogCore.credit(list, active, 2, v, t0 + 200_000L + v * 1000L, ::id); list = r.first; active = r.second }
+        assertEquals(1, list.size); assertEquals(1, list[0].from); assertEquals(14, list[0].to)
+    }
 }
