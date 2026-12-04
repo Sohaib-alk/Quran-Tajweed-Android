@@ -1,6 +1,6 @@
 # Quran Tajweed — القرآن الكريم بالتجويد الملون
 
-[![Get it on Orion Store](https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png)](https://rookieenough.github.io/Orion-Data/app/?id=quran-tajweed-android)
+<a href="https://rookieenough.github.io/Orion-Data/app/?id=quran-tajweed-android"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="56"></a>
 
 > **100% Offline • On-Device AI Voice Tracking (Tilawa v2 Full) • FOSS (MIT) • Material 3 • 604 Madinah Mushaf Fonts • Arabic & English (RTL / LTR)**
 
