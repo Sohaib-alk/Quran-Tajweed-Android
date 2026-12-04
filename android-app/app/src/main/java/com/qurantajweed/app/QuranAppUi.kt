@@ -1105,10 +1105,12 @@ fun ContinuousReaderScreen(
         bookmarks.filter { it.surahId == surahId }.map { it.verseNumber }.toHashSet()
     }
 
-    // Stop Surah-scoped voice listening when manually switching Surahs, but KEEP Free Recitation running seamlessly!
+    // Switching Surahs (by hand or automatically) keeps the voice tracker on: it restarts on the new Surah.
+    // (Free Recitation keeps running by itself.)
     LaunchedEffect(surahId) {
-        if (tilawaState.isListening && !tilawaState.isFreeMode) {
-            tilawaEngine.stopListening()
+        if ((tilawaState.isListening || tilawaState.isInitializing) && !tilawaState.isFreeMode) {
+            val maxAyah = verses.lastOrNull()?.verseNumber ?: surah.versesCount
+            tilawaEngine.startListening(surahId, (initialVerse - 1).coerceIn(1, maxAyah), maxAyah)
         }
     }
 
@@ -1223,7 +1225,6 @@ fun ContinuousReaderScreen(
 
             // Voice-driven scrolling + fast altered-word (RED) & skipped-word/ayah (YELLOW) detection + vibration
             var lastVoiceScrolledLine by remember(surahId) { mutableIntStateOf(-1) }
-            var autoAdvanced by remember(surahId) { mutableStateOf(false) }
             var lastLockedPos by remember(surahId) { mutableStateOf<TilawaWordPosition?>(null) }
             val jumpedSkippedWords = remember(surahId) { mutableStateMapOf<String, String>() }
             val vibratedMistakeIds = remember(surahId) { mutableSetOf<String>() }
@@ -1400,16 +1401,6 @@ fun ContinuousReaderScreen(
                     }
                 }
 
-                // Auto-advance: on the last word or two of the last ayah of the surah, open the next surah.
-                val curVerse = verses.find { it.verseNumber == pos.ayah }
-                if (autoNextSurah && !autoAdvanced && tilawaState.trackingState == "locked" && surahId < 114 &&
-                    curVerse != null && pos.ayah == verses.last().verseNumber && pos.word >= curVerse.words.size - 1) {
-                    autoAdvanced = true
-                    onSaveReadingPosition(surahId, pos.ayah)
-                    onNavigateToSurah(surahId + 1, 1)
-                    return@LaunchedEffect
-                }
-
                 if (targetLineIdx >= 0 && targetLineIdx != lastVoiceScrolledLine) {
                     lastVoiceScrolledLine = targetLineIdx
                     currentReadingVerseNumber = pos.ayah
@@ -1424,6 +1415,21 @@ fun ContinuousReaderScreen(
                         // Ignore interruption if user manually scrolled
                     }
                 }
+            }
+
+            // Auto-advance: after the last word or two of the last ayah of the surah, wait a moment (so the reader can
+            // finish the last word) and open the next surah. Every newly tracked word restarts the wait.
+            LaunchedEffect(tilawaState.activeWord, tilawaState.trackingState, tilawaState.isListening, tilawaState.isFreeMode, surahId, autoNextSurah) {
+                val pos = tilawaState.activeWord ?: return@LaunchedEffect
+                if (!autoNextSurah || !tilawaState.isListening || tilawaState.isFreeMode || tilawaState.trackingState != "locked") return@LaunchedEffect
+                if (surahId >= 114 || pos.surah != surahId) return@LaunchedEffect
+                val lastVerse = verses.lastOrNull() ?: return@LaunchedEffect
+                val curVerse = verses.find { it.verseNumber == pos.ayah } ?: return@LaunchedEffect
+                if (pos.ayah != lastVerse.verseNumber || pos.word < curVerse.words.size - 1) return@LaunchedEffect
+                delay(1500L)
+                if (!tilawaEngine.state.value.isListening) return@LaunchedEffect
+                onSaveReadingPosition(surahId, pos.ayah)
+                onNavigateToSurah(surahId + 1, 1)
             }
 
             // Auto-fade mistake alert banner after 4.5 seconds
