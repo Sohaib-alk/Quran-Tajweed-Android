@@ -6,4 +6,7 @@ Features:
 - 4 Eye-Comfort Themes: Pure OLED Black, Dark Slate, Warm Sepia Paper, and Daylight White.
 - Full Bilingual Interface (Arabic & English): Automatically follows your device language (RTL for Arabic, LTR for English) with manual language switching in Settings.
 - Smart Reader Tools: Variable-speed auto-scroll, customizable font size with live preview, bookmarks, Friday Surah Al-Kahf reminder, quick Surah/Ayah jump, and fast search by Surah name (Arabic/English), page number, or verse key (e.g., 2:255).
-- 100% Privacy-Friendly & Offline: Zero ads, zero tracking, zero internet permissions required for reading.
+- On-Device Voice Tracking: Optional recitation tracking with the Tilawa v2 model running locally (one-time 65 MB download, audio never leaves your device); follows your recitation word by word, scrolls with you and moves on to the next surah automatically.
+- Reading History: Automatic record of what you read and when, with a Continue card for your last position.
+- Optional Cloud Sync: Sign in with Google to sync position, bookmarks and history with the web version (off unless you sign in).
+- Privacy-Friendly: Zero ads, zero analytics. Reading works 100% offline; the internet is used only for the optional model download and the optional cloud sync.

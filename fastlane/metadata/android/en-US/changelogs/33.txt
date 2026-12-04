@@ -1,0 +1,4 @@
+- Voice tracking stays on when moving to the next surah; auto-advance to the next surah (on by default)
+- Optional Google sign-in with per-record cloud sync between phone and web
+- Reading history: same-day readings merged into expandable cards, opens at the last verse read
+- Continue card shows the last position on each device
