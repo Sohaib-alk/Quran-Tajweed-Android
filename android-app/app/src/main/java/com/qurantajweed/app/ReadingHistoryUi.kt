@@ -238,9 +238,24 @@ fun ReadingHistoryPage(
                                         if (tags.isNotEmpty()) {
                                             Text(text = tags, color = colors.textSubtle, fontSize = 11.5.sp)
                                         }
+                                        if (multi) {
+                                            // A clear chip: this card joins several readings, tap to see each one.
+                                            Row(
+                                                modifier = Modifier
+                                                    .padding(top = 6.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(colors.accentEmerald.copy(alpha = 0.14f))
+                                                    .border(1.dp, colors.accentEmerald.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(text = strings.historyParts(s.parts.size), color = colors.accentEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text(text = if (open) "▲" else "▼", color = colors.accentEmerald, fontSize = 12.sp)
+                                            }
+                                        }
                                     }
                                     Text(text = timeFmt.format(Date(s.startMs)), color = colors.textSubtle, fontSize = 12.sp)
-                                    if (multi) Text(text = if (open) "▴" else "▾", color = colors.textSubtle, fontSize = 13.sp)
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)
