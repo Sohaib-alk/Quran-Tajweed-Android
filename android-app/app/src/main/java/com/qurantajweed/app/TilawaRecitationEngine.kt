@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,7 +97,12 @@ class TilawaRecitationEngine(private val appContext: Context) {
 
     companion object {
         private const val TAG = "TilawaEngine"
-        const val FULL_MODEL_URL = "https://tilawa.dev/v2/models/tilawa-v2-full-c16-l128-int8/1/model.onnx"
+        /** Where the model comes from, in order: a mirror release of this project on GitHub, then the Tilawa server. */
+        val FULL_MODEL_URLS = listOf(
+            "https://github.com/ksa402/Quran-Tajweed-Android/releases/download/model-v2-1/tilawa-v2-full-c16-l128-int8-1.onnx",
+            "https://tilawa.dev/v2/models/tilawa-v2-full-c16-l128-int8/1/model.onnx"
+        )
+        private const val DOWNLOAD_ATTEMPTS_PER_URL = 4
         const val FULL_MODEL_FILENAME = "tilawa-v2-full-c16-l128-int8-v1.onnx"
         const val FULL_MODEL_BYTES = 67_805_289L
         const val FULL_MODEL_SHA256 = "755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a"
@@ -163,84 +169,98 @@ class TilawaRecitationEngine(private val appContext: Context) {
             }
             val target = getModelFile()
             val partFile = File(target.parentFile, "$FULL_MODEL_FILENAME.part")
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(FULL_MODEL_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20_000
-                    readTimeout = 30_000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "QuranTajweedAndroid/2.0")
-                }
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("HTTP $code")
-                }
-                val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: FULL_MODEL_BYTES
-                val digest = MessageDigest.getInstance("SHA-256")
-                var downloaded = 0L
+            var lastError: Exception? = null
+            var done = false
 
-                conn.inputStream.use { input ->
-                    FileOutputStream(partFile).use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (isActive) {
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            digest.update(buffer, 0, read)
-                            downloaded += read
-                            val fraction = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                            _state.update { it.copy(downloadProgress = fraction) }
+            // Try each source in turn; inside one source, keep what was already downloaded and resume after a break.
+            outer@ for (url in FULL_MODEL_URLS) {
+                for (attempt in 1..DOWNLOAD_ATTEMPTS_PER_URL) {
+                    if (!isActive) break@outer
+                    var conn: HttpURLConnection? = null
+                    try {
+                        val have = if (partFile.exists()) partFile.length() else 0L
+                        if (have > FULL_MODEL_BYTES) partFile.delete()
+                        val resumeFrom = if (partFile.exists()) partFile.length() else 0L
+                        conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 20_000
+                            readTimeout = 30_000
+                            instanceFollowRedirects = true
+                            setRequestProperty("User-Agent", "QuranTajweedAndroid/2.0")
+                            if (resumeFrom > 0L) setRequestProperty("Range", "bytes=$resumeFrom-")
                         }
+                        val code = conn.responseCode
+                        val append = code == 206 && resumeFrom > 0L
+                        if (code !in 200..299) {
+                            if (code == 416) partFile.delete()
+                            throw IllegalStateException("HTTP $code")
+                        }
+                        if (!append && partFile.exists()) partFile.delete() // the server ignored Range: start over
+                        var downloaded = if (append) resumeFrom else 0L
+                        conn.inputStream.use { input ->
+                            FileOutputStream(partFile, append).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (isActive) {
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    downloaded += read
+                                    val fraction = (downloaded.toFloat() / FULL_MODEL_BYTES.toFloat()).coerceIn(0f, 1f)
+                                    _state.update { it.copy(downloadProgress = fraction) }
+                                }
+                            }
+                        }
+                        if (!isActive) break@outer
+                        if (partFile.length() < FULL_MODEL_BYTES) throw java.io.IOException("Connection closed early")
+
+                        // Verify the whole file (also covers a resumed one).
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        partFile.inputStream().use { input ->
+                            val buf = ByteArray(256 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n == -1) break
+                                digest.update(buf, 0, n)
+                            }
+                        }
+                        val sha256Hex = digest.digest().joinToString("") { "%02x".format(it) }
+                        if (!sha256Hex.equals(FULL_MODEL_SHA256, ignoreCase = true)) {
+                            partFile.delete()
+                            throw IllegalStateException("SHA-256 checksum mismatch")
+                        }
+                        if (target.exists()) target.delete()
+                        if (!partFile.renameTo(target)) {
+                            partFile.copyTo(target, overwrite = true)
+                            partFile.delete()
+                        }
+                        done = true
+                        break@outer
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Model download from $url failed (attempt $attempt)", e)
+                        lastError = e
+                        if (e.message == "SHA-256 checksum mismatch") break // this source is bad: next one
+                        delay(1500L * attempt)
+                    } finally {
+                        conn?.disconnect()
                     }
                 }
+            }
 
-                if (!isActive) {
-                    partFile.delete()
-                    _state.update { it.copy(isDownloadingModel = false, downloadProgress = 0f) }
-                    mainHandler.post { onComplete?.invoke(false) }
-                    return@launch
-                }
-
-                val sha256Hex = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!sha256Hex.equals(FULL_MODEL_SHA256, ignoreCase = true)) {
-                    partFile.delete()
-                    throw IllegalStateException("SHA-256 checksum mismatch")
-                }
-
-                if (target.exists()) target.delete()
-                if (!partFile.renameTo(target)) {
-                    partFile.copyTo(target, overwrite = true)
-                    partFile.delete()
-                }
-
+            if (done) {
                 _state.update {
-                    it.copy(
-                        isModelDownloaded = true,
-                        isDownloadingModel = false,
-                        downloadProgress = 1f,
-                        downloadError = null
-                    )
+                    it.copy(isModelDownloaded = true, isDownloadingModel = false, downloadProgress = 1f, downloadError = null)
                 }
                 mainHandler.post { onComplete?.invoke(true) }
-            } catch (e: Exception) {
-                Log.e(TAG, "Model download failed", e)
+            } else if (!isActive) {
                 partFile.delete()
-                val isNoNet = e is UnknownHostException ||
-                    e is ConnectException ||
-                    e is NoRouteToHostException ||
-                    e is SocketTimeoutException ||
-                    e is SocketException
-                val errKey = if (isNoNet) "NO_INTERNET" else (e.message ?: "DOWNLOAD_FAILED")
-                _state.update {
-                    it.copy(
-                        isDownloadingModel = false,
-                        downloadProgress = 0f,
-                        downloadError = errKey
-                    )
-                }
+                _state.update { it.copy(isDownloadingModel = false, downloadProgress = 0f) }
                 mainHandler.post { onComplete?.invoke(false) }
-            } finally {
-                conn?.disconnect()
+            } else {
+                val e = lastError
+                val isNoNet = e is UnknownHostException || e is ConnectException || e is NoRouteToHostException ||
+                    e is SocketTimeoutException || e is SocketException
+                val errKey = if (isNoNet) "NO_INTERNET" else (e?.message ?: "DOWNLOAD_FAILED")
+                _state.update { it.copy(isDownloadingModel = false, downloadProgress = 0f, downloadError = errKey) }
+                mainHandler.post { onComplete?.invoke(false) }
             }
         }
     }

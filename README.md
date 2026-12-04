@@ -109,3 +109,11 @@ Sign in from **Settings → Account & Cloud Sync** to keep your last reading pos
 أيقونة الساعة بجانب الإعدادات تفتح **سجل القراءة**: يُسجَّل تلقائيًا (دون أي تدخل) اسم السورة ونطاق الآيات التي قرأتها وتاريخ ووقت كل جلسة، وتُسجَّل كل سورة تنتقل إليها كجلسة مستقلة. مستقل عن العلامات المرجعية وعن «آخر موضع». يُحفظ ضمن ملف XML ويتزامن مع السحابة، ويُستعاد بعد إعادة التثبيت.
 
 The clock icon next to Settings opens the **Reading History**: the surah, the verse range and the date and time of every reading session are recorded automatically; each surah you jump to is its own session. It is independent of bookmarks and of the "last position" marker, is stored in the XML backup, syncs to the cloud, and is restored after a reinstall.
+
+## 🧠 نموذج التتبع الصوتي والترخيص / Voice model & license
+
+التطبيق والموقع يحمّلان نموذج **Tilawa v2** من نسخة منشورة في مستودعنا أولًا ([Release: model-v2-1](https://github.com/ksa402/Quran-Tajweed-Android/releases/tag/model-v2-1))، وإذا تعذّرت يرجعان إلى خادم tilawa.dev، مع التحقق من البصمة (SHA-256) دائمًا.
+The app and the website download the **Tilawa v2** model from a mirror release of this project first ([Release: model-v2-1](https://github.com/ksa402/Quran-Tajweed-Android/releases/tag/model-v2-1)) and fall back to tilawa.dev, always checking the SHA-256.
+
+- النموذج من مشروع [Tilawa](https://github.com/yazinsai/tilawa) (yazinsai). الأوزان بترخيص **CC BY 4.0** والكود MIT. النسخة غير معدّلة، والإشارة للمصدر وبياناته في `NOTICE-MODEL.txt` ضمن الإصدار.
+- The model is by the [Tilawa](https://github.com/yazinsai/tilawa) project (yazinsai): weights under **CC BY 4.0**, code MIT. The copy is unmodified; attribution and data credits are in `NOTICE-MODEL.txt` in the release.
