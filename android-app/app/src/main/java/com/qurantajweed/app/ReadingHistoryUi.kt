@@ -221,7 +221,7 @@ fun ReadingHistoryPage(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { if (multi) { expanded = if (open) expanded - key else expanded + key } else onOpen(s.surah, s.from) }
+                                        .clickable { onOpen(s.surah, if (multi) (s.parts.maxByOrNull { it.startMs }?.to ?: s.to) else s.to) }
                                         .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -246,6 +246,7 @@ fun ReadingHistoryPage(
                                                     .clip(RoundedCornerShape(10.dp))
                                                     .background(colors.accentEmerald.copy(alpha = 0.14f))
                                                     .border(1.dp, colors.accentEmerald.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                                    .clickable { expanded = if (open) expanded - key else expanded + key }
                                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -270,7 +271,7 @@ fun ReadingHistoryPage(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { onOpen(part.surah, part.from) }
+                                                .clickable { onOpen(part.surah, part.to) }
                                                 .padding(start = 22.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
