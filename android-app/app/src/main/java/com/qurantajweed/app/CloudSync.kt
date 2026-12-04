@@ -68,8 +68,10 @@ data class CloudState(
 class CloudSync(private val appContext: Context, private val repo: QuranRepository) {
     companion object {
         private const val TAG = "CloudSync"
-        /** Local changes are sent after this quiet period (reading moves the last-read position all the time). */
-        private const val PUSH_DELAY_MS = 8_000L
+        /** Local changes are sent at most this long after the first unsent change (reading keeps changing the position, so it is a fixed interval, not a quiet period). */
+        private const val PUSH_DELAY_MS = 30_000L
+        /** While the app is open, the other device's changes are pulled this often. */
+        private const val PULL_INTERVAL_MS = 60_000L
         /** Foreground re-syncs closer together than this are skipped. */
         private const val MIN_SYNC_GAP_MS = 20_000L
     }
@@ -77,6 +79,7 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val syncMutex = Mutex()
     private var pushJob: Job? = null
+    private var pullJob: Job? = null
     private var lastSyncStartMs = 0L
     private var started = false
 
@@ -111,12 +114,20 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
     fun onForeground() {
         if (!_state.value.isSignedIn || !repo.isAutoSyncEnabled()) return
         syncNow(force = false)
+        pullJob?.cancel()
+        pullJob = scope.launch {
+            while (true) {
+                delay(PULL_INTERVAL_MS)
+                if (_state.value.isSignedIn && repo.isAutoSyncEnabled()) syncNow(force = false)
+            }
+        }
     }
 
     /** The app is going to the background: send pending changes now. */
     fun onBackground() {
         if (!_state.value.isSignedIn || !repo.isAutoSyncEnabled()) return
-        if (pushJob?.isActive == true) syncNow(force = true)
+        pullJob?.cancel()
+        if (repo.getPendingCount() > 0) syncNow(force = true)
     }
 
     private fun applyUser(user: FirebaseUser?, status: CloudStatus? = null) {
@@ -136,7 +147,7 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
 
     private fun schedulePush() {
         if (!_state.value.isSignedIn || !repo.isAutoSyncEnabled()) return
-        pushJob?.cancel()
+        if (pushJob?.isActive == true) return // already scheduled: the interval is fixed, not restarted by every change
         pushJob = scope.launch {
             delay(PUSH_DELAY_MS)
             syncNow(force = true)
