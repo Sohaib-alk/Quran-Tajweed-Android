@@ -183,14 +183,14 @@ fun ReadingHistoryPage(
                     var lastDay = -1
                     val rows = ArrayList<Pair<String?, HistoryRow>>()
                     for (s in sessions) {
-                        val k = dayKey(s.startMs)
+                        val k = dayKey(s.lastMs)
                         var header: String? = null
                         if (k != lastDay) {
                             lastDay = k
                             header = when (k) {
                                 todayKey -> strings.historyToday
                                 yesterdayKey -> strings.historyYesterday
-                                else -> dateFmt.format(Date(s.startMs))
+                                else -> dateFmt.format(Date(s.lastMs))
                             }
                         }
                         rows.add(Pair(header, s))
@@ -255,7 +255,7 @@ fun ReadingHistoryPage(
                                             }
                                         }
                                     }
-                                    Text(text = timeFmt.format(Date(s.startMs)), color = colors.textSubtle, fontSize = 12.sp)
+                                    Text(text = timeFmt.format(Date(s.lastMs)), color = colors.textSubtle, fontSize = 12.sp)
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)

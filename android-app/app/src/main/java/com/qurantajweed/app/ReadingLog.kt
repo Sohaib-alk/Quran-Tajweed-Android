@@ -35,7 +35,10 @@ data class HistoryRow(
     val sources: List<String>,
     /** The separate readings this row joins (each keeps its own original time and source). */
     val parts: List<ReadingSession> = emptyList()
-)
+) {
+    /** When the most recent of the joined readings happened (where the reader stopped last). */
+    val lastMs: Long get() = parts.maxOfOrNull { it.startMs } ?: startMs
+}
 
 /**
  * The automatic reading history (pure logic, no Android): which verses were read and when.
@@ -145,7 +148,7 @@ object ReadingLogCore {
             }
             rows.addAll(open)
         }
-        return rows.sortedByDescending { it.startMs }
+        return rows.sortedByDescending { it.lastMs }
     }
 }
 
