@@ -15,7 +15,12 @@ import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.DocumentSnapshot
+import kotlinx.coroutines.withTimeout
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.android.gms.tasks.Task
@@ -43,6 +48,10 @@ data class CloudState(
     val email: String = "",
     val photoUrl: String? = null,
     val lastSyncAtMs: Long? = null,
+    /** Changes on this device that have not reached the cloud yet. */
+    val pending: Int = 0,
+    /** Automatic sync (true) or only when the user taps "Sync now" (false). */
+    val autoSync: Boolean = true,
     /** "offline", "permission-denied", or a short code; null when fine or cancelled. */
     val error: String? = null
 ) {
@@ -81,30 +90,39 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
     fun start() {
         if (started) return
         started = true
+        _state.update { it.copy(pending = repo.getPendingCount(), autoSync = repo.isAutoSyncEnabled()) }
         repo.addLocalChangeListener { schedulePush() }
+        repo.addPendingListener { _state.update { it.copy(pending = repo.getPendingCount()) } }
         val user = try { auth.currentUser } catch (t: Throwable) { Log.e(TAG, "Firebase unavailable", t); null }
         if (user != null) {
             applyUser(user)
-            syncNow(force = true)
+            if (repo.isAutoSyncEnabled()) syncNow(force = true)
         }
+    }
+
+    /** The user chose automatic sync on or off. Turning it on syncs at once. */
+    fun setAutoSync(enabled: Boolean) {
+        repo.setAutoSyncEnabled(enabled)
+        _state.update { it.copy(autoSync = enabled) }
+        if (enabled) { if (_state.value.isSignedIn) syncNow(force = true) } else pushJob?.cancel()
     }
 
     /** Re-sync when the app comes back to the foreground (skipped if one just ran). */
     fun onForeground() {
-        if (!_state.value.isSignedIn) return
+        if (!_state.value.isSignedIn || !repo.isAutoSyncEnabled()) return
         syncNow(force = false)
     }
 
     /** The app is going to the background: send pending changes now. */
     fun onBackground() {
-        if (!_state.value.isSignedIn) return
+        if (!_state.value.isSignedIn || !repo.isAutoSyncEnabled()) return
         if (pushJob?.isActive == true) syncNow(force = true)
     }
 
     private fun applyUser(user: FirebaseUser?, status: CloudStatus? = null) {
         _state.update {
             if (user == null) {
-                CloudState()
+                CloudState(pending = repo.getPendingCount(), autoSync = repo.isAutoSyncEnabled())
             } else {
                 it.copy(
                     name = user.displayName.orEmpty(),
@@ -117,7 +135,7 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
     }
 
     private fun schedulePush() {
-        if (!_state.value.isSignedIn) return
+        if (!_state.value.isSignedIn || !repo.isAutoSyncEnabled()) return
         pushJob?.cancel()
         pushJob = scope.launch {
             delay(PUSH_DELAY_MS)
@@ -125,7 +143,10 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
         }
     }
 
-    /** Pulls the cloud copy, merges it into this device and pushes the result when it differs. Calls never overlap. */
+    /**
+     * Delta sync: pulls only what changed in the cloud since the last sync, merges it, then pushes only what changed here.
+     * Calls never overlap; a manual "Sync now" always runs.
+     */
     fun syncNow(force: Boolean = true) {
         val now = System.currentTimeMillis()
         if (!force && now - lastSyncStartMs < MIN_SYNC_GAP_MS) return
@@ -136,20 +157,77 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
                 lastSyncStartMs = System.currentTimeMillis()
                 _state.update { it.copy(status = CloudStatus.SYNCING, error = null) }
                 try {
-                    val ref = db.collection("users").document(user.uid)
-                    val snap = ref.get().awaitTask()
-                    val remoteXml = if (snap.exists()) snap.getString("xml") else null
-                    val (_, needsPush) = repo.mergeCloudXml(remoteXml)
-                    if (needsPush) {
-                        ref.set(mapOf("xml" to repo.exportCloudXml(), "updatedAt" to FieldValue.serverTimestamp())).awaitTask()
-                    }
-                    _state.update { it.copy(status = CloudStatus.SYNCED, lastSyncAtMs = System.currentTimeMillis(), error = null) }
+                    withTimeout(60_000L) { runDeltaSync(user.uid) }
+                    _state.update { it.copy(status = CloudStatus.SYNCED, lastSyncAtMs = System.currentTimeMillis(), error = null, pending = repo.getPendingCount()) }
                 } catch (t: Throwable) {
                     Log.w(TAG, "Sync failed", t)
-                    _state.update { it.copy(status = CloudStatus.ERROR, error = describe(t)) }
+                    _state.update { it.copy(status = CloudStatus.ERROR, error = describe(t), pending = repo.getPendingCount()) }
                 }
             }
         }
+    }
+
+    private suspend fun runDeltaSync(uid: String) {
+        val userDoc = db.collection("users").document(uid)
+        // One-time: bring in what the old single-document backup holds, then send everything once as separate records.
+        if (!repo.isLegacyMigrated(uid)) {
+            val snap = userDoc.get(Source.SERVER).awaitTask()
+            if (snap.exists()) repo.mergeCloudXml(snap.getString("xml"))
+            repo.setLegacyMigrated(uid)
+        }
+        if (!repo.isDeltaInitialized()) {
+            repo.markEverythingDirty()
+            repo.setDeltaInitialized()
+        }
+        // Pull: only records the cloud changed after the last sync.
+        val cursor = repo.getSyncCursor()
+        val ts = Timestamp(cursor / 1_000_000_000L, (cursor % 1_000_000_000L).toInt())
+        var newest = cursor
+        fun track(d: DocumentSnapshot) {
+            val t = d.getTimestamp("updatedAt") ?: return
+            val ns = t.seconds * 1_000_000_000L + t.nanoseconds
+            if (ns > newest) newest = ns
+        }
+        fun query(name: String) = userDoc.collection(name).whereGreaterThan("updatedAt", ts).orderBy("updatedAt", Query.Direction.ASCENDING)
+        val sessions = ArrayList<ReadingSession>()
+        for (d in query("sessions").get(Source.SERVER).awaitTask().documents) {
+            track(d)
+            val surah = d.getLong("surah")?.toInt() ?: continue
+            sessions.add(ReadingSession(d.id, surah, d.getLong("from")?.toInt() ?: continue, d.getLong("to")?.toInt() ?: continue,
+                d.getLong("startMs") ?: continue, d.getLong("endMs") ?: continue, d.getBoolean("deleted") ?: false, d.getString("src").orEmpty()))
+        }
+        val bookmarks = ArrayList<BookmarkSync>()
+        for (d in query("bookmarks").get(Source.SERVER).awaitTask().documents) {
+            track(d)
+            bookmarks.add(BookmarkSync(d.getLong("surah")?.toInt() ?: continue, d.getLong("verse")?.toInt() ?: continue,
+                d.getLong("ts") ?: continue, d.getBoolean("deleted") ?: false, d.getString("src").orEmpty()))
+        }
+        val devices = ArrayList<DevicePos>()
+        for (d in query("devices").get(Source.SERVER).awaitTask().documents) {
+            track(d)
+            devices.add(DevicePos(d.id, d.getLong("surah")?.toInt() ?: continue, d.getLong("verse")?.toInt() ?: continue, d.getLong("ts") ?: continue))
+        }
+        repo.applyPulled(sessions, bookmarks, devices)
+        // Push: only what changed on this device.
+        val pending = repo.getPendingChanges()
+        if (pending.count > 0) {
+            val ops = ArrayList<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>()
+            for (s in pending.sessions) ops.add(userDoc.collection("sessions").document(s.id) to mapOf(
+                "surah" to s.surah, "from" to s.from, "to" to s.to, "startMs" to s.startMs, "endMs" to s.endMs,
+                "src" to s.src, "deleted" to s.deleted, "updatedAt" to FieldValue.serverTimestamp()))
+            for (b in pending.bookmarks) ops.add(userDoc.collection("bookmarks").document(b.id) to mapOf(
+                "surah" to b.surah, "verse" to b.verse, "ts" to b.ts, "src" to b.src, "deleted" to b.deleted,
+                "updatedAt" to FieldValue.serverTimestamp()))
+            pending.device?.let { d -> ops.add(userDoc.collection("devices").document(QuranRepository.SOURCE) to mapOf(
+                "surah" to d.surah, "verse" to d.verse, "ts" to d.ts, "updatedAt" to FieldValue.serverTimestamp())) }
+            for (chunk in ops.chunked(400)) {
+                val batch = db.batch()
+                chunk.forEach { (ref, data) -> batch.set(ref, data) }
+                batch.commit().awaitTask()
+            }
+            repo.markPushed(pending)
+        }
+        if (newest > cursor) repo.setSyncCursor(newest)
     }
 
     /** "Sign in with Google": account picker (or add-account) from Credential Manager, then Firebase Auth. */
@@ -188,13 +266,14 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
                 CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
             } catch (_: Throwable) {}
         }
-        _state.value = CloudState()
+        _state.value = CloudState(pending = repo.getPendingCount(), autoSync = repo.isAutoSyncEnabled())
     }
 
     private fun describe(t: Throwable): String = when {
         t is FirebaseFirestoreException && t.code == FirebaseFirestoreException.Code.UNAVAILABLE -> "offline"
         t is FirebaseFirestoreException && t.code == FirebaseFirestoreException.Code.PERMISSION_DENIED -> "permission-denied"
         t is com.google.firebase.FirebaseNetworkException -> "offline"
+        t is kotlinx.coroutines.TimeoutCancellationException -> "offline"
         t is androidx.credentials.exceptions.NoCredentialException -> "no-google-account"
         t is GetCredentialException -> t.type.substringAfterLast('.').ifEmpty { "sign-in-failed" }
         t is FirebaseException -> t.message?.take(60) ?: "firebase"

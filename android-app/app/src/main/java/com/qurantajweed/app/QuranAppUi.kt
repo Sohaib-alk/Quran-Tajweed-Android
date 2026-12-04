@@ -181,6 +181,7 @@ fun HomeScreen(
     repo: QuranRepository,
     cutout: CameraCutoutPadding,
     lastRead: Pair<Int, Int>?,
+    otherLastRead: Pair<Int, Int>?,
     bookmarks: List<BookmarkEntry>,
     tilawaEngine: TilawaRecitationEngine,
     onRequestMicPermission: (onGranted: () -> Unit) -> Unit,
@@ -356,19 +357,67 @@ fun HomeScreen(
                 }
             }
 
-            // Dedicated Continue Reading Card (Always shown prominently at the top)
-            if (lastRead != null) {
-                val lastSurah = repo.getSurah(lastRead.first)
-                val lastPage = remember(lastRead.first, lastRead.second) {
-                    repo.getVersesForSurah(lastRead.first)
-                        .find { it.verseNumber == lastRead.second }?.page ?: lastSurah.startPage
+            // Dedicated Continue Reading Card. Each device keeps its own place: when this device and the other one
+            // (web) are at two different places, the card is split in two halves, each in its own colour.
+            val ownPos = lastRead
+            val webPos = otherLastRead
+            if (ownPos != null && webPos != null && ownPos != webPos) {
+                val webColor = Color(0xFF60A5FA)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    @Composable
+                    fun Half(pos: Pair<Int, Int>, icon: String, color: Color, modifier: Modifier) {
+                        val sInfo = repo.getSurah(pos.first)
+                        val page = remember(pos.first, pos.second) {
+                            repo.getVersesForSurah(pos.first).find { it.verseNumber == pos.second }?.page ?: sInfo.startPage
+                        }
+                        Surface(
+                            modifier = modifier.fillMaxHeight().clickable { onOpenSurah(pos.first, pos.second) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = color.copy(alpha = 0.13f),
+                            border = androidx.compose.foundation.BorderStroke(1.2.dp, color.copy(alpha = 0.55f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(text = icon, fontSize = 15.sp)
+                                    Text(
+                                        text = strings.surahName(sInfo),
+                                        color = PureWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = strings.continueSubtext(page, pos.second),
+                                    color = SubtleText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    Half(ownPos, "📱", EmeraldAccent, Modifier.weight(1f))
+                    Half(webPos, "🌐", webColor, Modifier.weight(1f))
+                }
+            } else {
+            val resume = lastRead ?: otherLastRead
+            if (resume != null) {
+                val lastSurah = repo.getSurah(resume.first)
+                val lastPage = remember(resume.first, resume.second) {
+                    repo.getVersesForSurah(resume.first)
+                        .find { it.verseNumber == resume.second }?.page ?: lastSurah.startPage
                 }
                 val continueShape = RoundedCornerShape(20.dp)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clickable { onOpenSurah(lastRead.first, lastRead.second) },
+                        .clickable { onOpenSurah(resume.first, resume.second) },
                     shape = continueShape,
                     color = EmeraldAccent.copy(alpha = 0.12f),
                     border = androidx.compose.foundation.BorderStroke(1.2.dp, EmeraldAccent.copy(alpha = 0.50f))
@@ -403,7 +452,7 @@ fun HomeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = strings.continueSubtext(lastPage, lastRead.second),
+                                    text = strings.continueSubtext(lastPage, resume.second),
                                     color = SubtleText,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -418,6 +467,8 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+
             }
 
             // Compact Search Bar + Direct Recitation Button (only when offline model is downloaded)
@@ -1006,6 +1057,16 @@ private fun BookmarksListView(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    // Where it was added and when (the original time, as recorded on that device)
+                    val addedAt = java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT,
+                        if (strings.isArabic) java.util.Locale("ar") else java.util.Locale.ENGLISH
+                    ).format(java.util.Date(entry.timestamp))
+                    Text(
+                        text = listOfNotNull(strings.sourceName(entry.source), addedAt).joinToString(" • "),
+                        color = SubtleText,
+                        fontSize = 11.5.sp
+                    )
                 }
             }
         }
@@ -2610,6 +2671,20 @@ private fun CloudAccountSection(
             if (statusText.isNotEmpty()) {
                 Text(text = statusText, color = statusColor, fontSize = 12.sp, lineHeight = 17.sp)
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = strings.cloudAutoSync, color = PureWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (cloud.autoSync) strings.cloudAutoSyncOn else strings.cloudAutoSyncOff,
+                        color = SubtleText, fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                androidx.compose.material3.Switch(checked = cloud.autoSync, onCheckedChange = { cloudSync.setAutoSync(it) })
+            }
+            Text(
+                text = if (cloud.pending > 0) strings.cloudPending(cloud.pending) else strings.cloudAllSynced,
+                color = if (cloud.pending > 0) GoldAccent else SubtleText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold
+            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier

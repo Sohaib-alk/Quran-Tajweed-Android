@@ -221,6 +221,7 @@ class MainActivity : ComponentActivity() {
             var isReady by remember { mutableStateOf(repo.isLoaded) }
             var fontSizeSp by remember { mutableFloatStateOf(30f) }
             var lastRead by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+            var otherLastRead by remember { mutableStateOf<Pair<Int, Int>?>(null) }
             var bookmarks by remember { mutableStateOf<List<BookmarkEntry>>(emptyList()) }
 
             var currentTheme by remember {
@@ -279,6 +280,7 @@ class MainActivity : ComponentActivity() {
                 }
                 fontSizeSp = repo.getFontSizeSp()
                 lastRead = repo.getLastReadPosition()
+                otherLastRead = repo.getOtherLastRead()?.let { Pair(it.first, it.second) }
                 bookmarks = repo.getBookmarks()
                 isReady = true
                 updateCameraCutoutPadding()
@@ -290,6 +292,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(remoteDataVersion) {
                 if (remoteDataVersion > 0) {
                     lastRead = repo.getLastReadPosition()
+                    otherLastRead = repo.getOtherLastRead()?.let { Pair(it.first, it.second) }
                     bookmarks = repo.getBookmarks()
                 }
             }
@@ -319,6 +322,7 @@ class MainActivity : ComponentActivity() {
                             repo = repo,
                             cutout = cutoutPaddingState,
                             lastRead = lastRead,
+                            otherLastRead = otherLastRead,
                             bookmarks = bookmarks,
                             tilawaEngine = tilawaEngine,
                             onRequestMicPermission = { onGranted ->

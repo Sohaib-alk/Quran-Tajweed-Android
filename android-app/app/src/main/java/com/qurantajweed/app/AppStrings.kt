@@ -150,6 +150,11 @@ data class AppStrings(
     val cloudSignInBtn: String,
     val cloudSignOutBtn: String,
     val cloudSyncNowBtn: String,
+    val cloudAutoSync: String,
+    val cloudAutoSyncOn: String,
+    val cloudAutoSyncOff: String,
+    val cloudPending: (Int) -> String,
+    val cloudAllSynced: String,
     val cloudSigningIn: String,
     val cloudSyncing: String,
     val cloudSyncedAt: (String) -> String,
@@ -176,6 +181,8 @@ data class AppStrings(
     val historyClearConfirm: String,
     val historyClearYes: String,
     val historyCancel: String,
+    val sourceAndroid: String,
+    val sourceWeb: String,
     val backupExportSuccessToast: String,
     val backupExportErrorToast: String,
     val backupImportSuccessToast: (Int) -> String,
@@ -186,6 +193,13 @@ data class AppStrings(
 ) {
     fun formatNumber(num: Int): String =
         if (isArabic) QuranRepository.toArabicDigits(num) else num.toString()
+
+    /** "Android" / "Web" for a source tag; null when the source is unknown. */
+    fun sourceName(src: String): String? = when (src) {
+        Sources.ANDROID -> sourceAndroid
+        Sources.WEB -> sourceWeb
+        else -> null
+    }
 
     fun surahName(surah: SurahInfo): String =
         if (isArabic) surah.nameArabic else ENGLISH_SURAH_NAMES.getOrElse(surah.id - 1) { surah.nameArabic }
@@ -400,6 +414,11 @@ val ArabicStrings = AppStrings(
     cloudSignInBtn = "تسجيل الدخول بحساب جوجل",
     cloudSignOutBtn = "تسجيل الخروج",
     cloudSyncNowBtn = "مزامنة الآن",
+    cloudAutoSync = "المزامنة التلقائية",
+    cloudAutoSyncOn = "تُرسل التغييرات وتُستلم تلقائيًا عند توفر الإنترنت.",
+    cloudAutoSyncOff = "المزامنة يدوية فقط: اضغط «مزامنة الآن» عند الانتهاء من القراءة.",
+    cloudPending = { n -> "تغييرات بانتظار المزامنة: $n" },
+    cloudAllSynced = "كل شيء متزامن",
     cloudSigningIn = "جارٍ تسجيل الدخول...",
     cloudSyncing = "جارٍ المزامنة...",
     cloudSyncedAt = { time -> "تمت المزامنة $time" },
@@ -426,6 +445,8 @@ val ArabicStrings = AppStrings(
     historyClearConfirm = "مسح كل سجل القراءة نهائيًا (على كل أجهزتك)؟",
     historyClearYes = "مسح",
     historyCancel = "إلغاء",
+    sourceAndroid = "أندرويد",
+    sourceWeb = "ويب",
     backupExportSuccessToast = "تم حفظ سجل القراءة والعلامات المرجعية كملف XML بنجاح",
     backupExportErrorToast = "تعذّر حفظ ملف XML",
     backupImportSuccessToast = { count -> "تمت استعادة سجل القراءة (${QuranRepository.toArabicDigits(count)} علامة مرجعية)" },
@@ -622,6 +643,11 @@ val EnglishStrings = AppStrings(
     cloudSignInBtn = "Sign in with Google",
     cloudSignOutBtn = "Sign out",
     cloudSyncNowBtn = "Sync now",
+    cloudAutoSync = "Automatic sync",
+    cloudAutoSyncOn = "Changes are sent and received automatically when online.",
+    cloudAutoSyncOff = "Manual sync only: tap \"Sync now\" when you finish reading.",
+    cloudPending = { n -> "Changes waiting to sync: $n" },
+    cloudAllSynced = "Everything is synced",
     cloudSigningIn = "Signing in...",
     cloudSyncing = "Syncing...",
     cloudSyncedAt = { time -> "Synced $time" },
@@ -648,6 +674,8 @@ val EnglishStrings = AppStrings(
     historyClearConfirm = "Permanently clear the whole reading history (on all your devices)?",
     historyClearYes = "Clear",
     historyCancel = "Cancel",
+    sourceAndroid = "Android",
+    sourceWeb = "Web",
     backupExportSuccessToast = "Reading history & bookmarks saved as XML",
     backupExportErrorToast = "Failed to save XML backup",
     backupImportSuccessToast = { count -> "Reading history restored ($count bookmarks)" },

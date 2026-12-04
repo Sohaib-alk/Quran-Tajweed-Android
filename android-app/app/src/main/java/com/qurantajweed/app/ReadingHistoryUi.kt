@@ -83,8 +83,9 @@ fun ReadingHistoryPage(
     val colors = LocalThemeColors.current
     val strings = LocalAppStrings.current
     var version by remember { mutableIntStateOf(0) }
-    val sessions = remember(version, refreshKey) { repo.getReadingSessions() }
+    val sessions = remember(version, refreshKey) { ReadingLogCore.group(repo.getReadingSessions()) }
     var confirmClear by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(setOf<String>()) }
     val locale = if (strings.isArabic) Locale("ar") else Locale.ENGLISH
     val timeFmt = remember(locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }
     val dateFmt = remember(locale) { DateFormat.getDateInstance(DateFormat.LONG, locale) }
@@ -180,7 +181,7 @@ fun ReadingHistoryPage(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     var lastDay = -1
-                    val rows = ArrayList<Pair<String?, ReadingSession>>()
+                    val rows = ArrayList<Pair<String?, HistoryRow>>()
                     for (s in sessions) {
                         val k = dayKey(s.startMs)
                         var header: String? = null
@@ -194,7 +195,7 @@ fun ReadingHistoryPage(
                         }
                         rows.add(Pair(header, s))
                     }
-                    items(rows.size, key = { rows[it].second.id }) { i ->
+                    items(rows.size, key = { rows[it].second.ids.first() }) { i ->
                         val (header, s) = rows[i]
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (header != null) {
@@ -207,34 +208,76 @@ fun ReadingHistoryPage(
                                 )
                             }
                             val name = try { strings.surahName(repo.getSurah(s.surah)) } catch (_: Exception) { "${s.surah}" }
-                            Row(
+                            val key = s.ids.first()
+                            val multi = s.parts.size > 1
+                            val open = multi && key in expanded
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(colors.pillBackground.copy(alpha = 0.55f))
                                     .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
-                                    .clickable { onOpen(s.surah, s.from) }
-                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = strings.surahTitlePrefix(name), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = if (s.from == s.to) strings.historyVerse(s.from) else strings.historyVerseRange(s.from, s.to),
-                                        color = colors.accentEmerald,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Text(text = timeFmt.format(Date(s.startMs)), color = colors.textSubtle, fontSize = 12.sp)
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .clickable { repo.deleteReadingSession(s.id); version++ },
-                                    contentAlignment = Alignment.Center
-                                ) { Text(text = "✕", color = colors.textSubtle, fontSize = 13.sp) }
+                                        .fillMaxWidth()
+                                        .clickable { if (multi) { expanded = if (open) expanded - key else expanded + key } else onOpen(s.surah, s.from) }
+                                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = strings.surahTitlePrefix(name), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        val tags = s.sources.mapNotNull { strings.sourceName(it) }.joinToString(" • ")
+                                        Text(
+                                            text = if (s.from == s.to) strings.historyVerse(s.from) else strings.historyVerseRange(s.from, s.to),
+                                            color = colors.accentEmerald,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (tags.isNotEmpty()) {
+                                            Text(text = tags, color = colors.textSubtle, fontSize = 11.5.sp)
+                                        }
+                                    }
+                                    Text(text = timeFmt.format(Date(s.startMs)), color = colors.textSubtle, fontSize = 12.sp)
+                                    if (multi) Text(text = if (open) "▴" else "▾", color = colors.textSubtle, fontSize = 13.sp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .clickable { s.ids.forEach { repo.deleteReadingSession(it) }; version++ },
+                                        contentAlignment = Alignment.Center
+                                    ) { Text(text = "✕", color = colors.textSubtle, fontSize = 13.sp) }
+                                }
+                                if (open) {
+                                    for (part in s.parts.sortedByDescending { it.startMs }) {
+                                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.cardBorder))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpen(part.surah, part.from) }
+                                                .padding(start = 22.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (part.from == part.to) strings.historyVerse(part.from) else strings.historyVerseRange(part.from, part.to),
+                                                    color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                                                )
+                                                strings.sourceName(part.src)?.let { Text(text = it, color = colors.textSubtle, fontSize = 11.5.sp) }
+                                            }
+                                            Text(text = timeFmt.format(Date(part.startMs)), color = colors.textSubtle, fontSize = 12.sp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { repo.deleteReadingSession(part.id); version++ },
+                                                contentAlignment = Alignment.Center
+                                            ) { Text(text = "✕", color = colors.textSubtle, fontSize = 12.sp) }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

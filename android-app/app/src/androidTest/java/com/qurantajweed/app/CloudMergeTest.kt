@@ -128,4 +128,44 @@ class CloudMergeTest {
         val s = repo.getReadingSessions().single()
         assertEquals(18, s.surah); assertEquals(1, s.from); assertEquals(10, s.to)
     }
+
+    @Test fun bookmarkKeepsTheOldestCopyAndItsSource() {
+        repo.toggleBookmark(2, 255)                                           // added here now (source android)
+        val xml = xml(null, arrayOf(2, 255, System.currentTimeMillis() - 3_600_000))
+            .replace("<bookmark ", "<bookmark o=\"w\" ")                       // the same bookmark, added on the web an hour ago
+        repo.mergeCloudXml(xml)
+        val b = repo.getBookmarks().single()
+        assertEquals("w", b.source)
+        assertTrue(b.timestamp < System.currentTimeMillis() - 3_000_000)
+    }
+
+    @Test fun newBookmarksAreTaggedAsAndroid() {
+        repo.toggleBookmark(5, 5)
+        assertEquals("a", repo.getBookmarks().single().source)
+        assertTrue(repo.exportCloudXml().contains("o=\"a\""))
+    }
+
+    @Test fun eachDeviceKeepsItsOwnLastPosition() {
+        repo.saveLastReadPosition(2, 10)                                      // this device (android)
+        val now = System.currentTimeMillis()
+        val x = """<?xml version="1.0"?><quran_tajweed_backup format="2"><lastRead src="w" surah="18" verse="5" updatedAt="${now + 100}"/><lastRead src="a" surah="9" verse="9" updatedAt="${now - 100000}"/></quran_tajweed_backup>"""
+        val (changed, push) = repo.mergeCloudXml(x)
+        assertTrue(changed); assertTrue(push)
+        assertEquals(Pair(2, 10), repo.getLastReadPosition())                // not replaced by the older android entry
+        val other = repo.getOtherLastRead()!!
+        assertEquals(18, other.first); assertEquals(5, other.second)          // the web position is kept apart
+        val cloud = repo.exportCloudXml()
+        assertTrue(cloud.contains("src=\"w\" surah=\"18\"") && cloud.contains("src=\"a\" surah=\"2\""))
+    }
+
+    @Test fun readingsAreTaggedWithTheirSource() {
+        repo.recordReading(2, 1)
+        assertEquals("a", repo.getReadingSessions().single().src)
+        val now = System.currentTimeMillis()
+        repo.mergeCloudXml("""<?xml version="1.0"?><quran_tajweed_backup format="2"><readingLog><s i="w1" o="w" r="2" f="2" t="6" a="${now - 5000}" e="${now - 1000}"/></readingLog></quran_tajweed_backup>""")
+        val rows = ReadingLogCore.group(repo.getReadingSessions())
+        assertEquals(1, rows.size)                                            // 2:1 (android) and 2:2-6 (web) join up
+        assertEquals(1, rows[0].from); assertEquals(6, rows[0].to)
+        assertEquals(setOf("a", "w"), rows[0].sources.toSet())
+    }
 }

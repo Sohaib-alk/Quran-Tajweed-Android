@@ -44,7 +44,10 @@ data class VerseData(
 data class BookmarkEntry(
     val surahId: Int,
     val verseNumber: Int,
-    val timestamp: Long
+    /** When the bookmark was added, as recorded on the device it was added on (original time, not sync time). */
+    val timestamp: Long,
+    /** Where it was added: [Sources.ANDROID], [Sources.WEB], or empty when unknown. */
+    val source: String = ""
 ) {
     val verseKey: String get() = "$surahId:$verseNumber"
 }
@@ -446,6 +449,7 @@ class QuranRepository(private val context: Context) {
             .putInt("last_verse_num", verseNumber.coerceAtLeast(1))
             .putLong("last_read_ts", System.currentTimeMillis())
             .apply()
+        markDirty("d")
         notifyLocalChange()
     }
 
@@ -456,11 +460,12 @@ class QuranRepository(private val context: Context) {
             .putInt("last_verse_num", verseNumber.coerceAtLeast(1))
             .putLong("last_read_ts", System.currentTimeMillis())
             .commit()
+        markDirty("d")
         notifyLocalChange()
     }
 
     /** A bookmark, or a dated tombstone of a removed one (so the removal reaches the other devices). */
-    private data class BookmarkRecord(val surahId: Int, val verseNumber: Int, val timestamp: Long, val deleted: Boolean) {
+    private data class BookmarkRecord(val surahId: Int, val verseNumber: Int, val timestamp: Long, val deleted: Boolean, val src: String = "") {
         val verseKey: String get() = "$surahId:$verseNumber"
     }
 
@@ -475,7 +480,7 @@ class QuranRepository(private val context: Context) {
                 val v = p[1].toIntOrNull()
                 val t = p[2].toLongOrNull()
                 if (s != null && v != null && t != null && s in 1..114 && v >= 1) {
-                    BookmarkRecord(s, v, t, p.getOrNull(3) == "1")
+                    BookmarkRecord(s, v, t, p.getOrNull(3) == "1", p.getOrNull(4).orEmpty())
                 } else null
             } else null
         }
@@ -486,14 +491,14 @@ class QuranRepository(private val context: Context) {
         val serialized = list
             .filter { !it.deleted || it.timestamp > cutoff }
             .sortedByDescending { it.timestamp }
-            .joinToString(";") { "${it.surahId},${it.verseNumber},${it.timestamp}${if (it.deleted) ",1" else ""}" }
+            .joinToString(";") { "${it.surahId},${it.verseNumber},${it.timestamp},${if (it.deleted) 1 else 0},${it.src}" }
         prefs.edit().putString("bookmarks_v2", serialized).apply()
     }
 
     fun getBookmarks(): List<BookmarkEntry> {
         return readBookmarkRecords()
             .filter { !it.deleted }
-            .map { BookmarkEntry(it.surahId, it.verseNumber, it.timestamp) }
+            .map { BookmarkEntry(it.surahId, it.verseNumber, it.timestamp, it.src) }
             .sortedByDescending { it.timestamp }
     }
 
@@ -506,8 +511,9 @@ class QuranRepository(private val context: Context) {
         val key = "$surahId:$verseNumber"
         val wasLive = all.any { it.verseKey == key && !it.deleted }
         val rest = all.filter { it.verseKey != key }.toMutableList()
-        rest.add(BookmarkRecord(surahId, verseNumber, System.currentTimeMillis(), deleted = wasLive))
+        rest.add(BookmarkRecord(surahId, verseNumber, System.currentTimeMillis(), deleted = wasLive, src = SOURCE))
         writeBookmarkRecords(rest)
+        markDirty("b:${surahId}_$verseNumber")
         notifyLocalChange()
         return !wasLive
     }
@@ -517,8 +523,9 @@ class QuranRepository(private val context: Context) {
         val key = "$surahId:$verseNumber"
         if (all.none { it.verseKey == key && !it.deleted }) return
         val rest = all.filter { it.verseKey != key }.toMutableList()
-        rest.add(BookmarkRecord(surahId, verseNumber, System.currentTimeMillis(), deleted = true))
+        rest.add(BookmarkRecord(surahId, verseNumber, System.currentTimeMillis(), deleted = true, src = SOURCE))
         writeBookmarkRecords(rest)
+        markDirty("b:${surahId}_$verseNumber")
         notifyLocalChange()
     }
 
@@ -536,7 +543,7 @@ class QuranRepository(private val context: Context) {
                 val surah = p[1].toIntOrNull(); val from = p[2].toIntOrNull(); val to = p[3].toIntOrNull()
                 val st = p[4].toLongOrNull(); val en = p[5].toLongOrNull()
                 if (p[0].isNotEmpty() && surah != null && from != null && to != null && st != null && en != null && surah in 1..114 && from >= 1 && to >= from) {
-                    ReadingSession(p[0], surah, from, to, st, en, p.getOrNull(6) == "1")
+                    ReadingSession(p[0], surah, from, to, st, en, p.getOrNull(6) == "1", p.getOrNull(7).orEmpty())
                 } else null
             } else null
         }
@@ -547,7 +554,7 @@ class QuranRepository(private val context: Context) {
     private fun writeReadingLog(list: List<ReadingSession>) {
         readingLogCache = list
         val serialized = list.joinToString(";") {
-            "${it.id},${it.surah},${it.from},${it.to},${it.startMs},${it.endMs}${if (it.deleted) ",1" else ""}"
+            "${it.id},${it.surah},${it.from},${it.to},${it.startMs},${it.endMs},${if (it.deleted) 1 else 0},${it.src}"
         }
         prefs.edit().putString("reading_log_v1", serialized).apply()
     }
@@ -564,10 +571,12 @@ class QuranRepository(private val context: Context) {
         val (updated, id) = ReadingLogCore.credit(
             readReadingLog(), activeReadingSessionId, surahId, verse, now,
             newId = { java.lang.Long.toString(now, 36) + java.lang.Integer.toString((Math.random() * 1296).toInt(), 36).padStart(2, '0') },
-            startHint = startHint
+            startHint = startHint,
+            src = SOURCE
         )
         activeReadingSessionId = id
         writeReadingLog(ReadingLogCore.prune(updated, now))
+        markDirty("s:$id")
         notifyLocalChange()
     }
 
@@ -575,15 +584,162 @@ class QuranRepository(private val context: Context) {
     fun deleteReadingSession(id: String) {
         writeReadingLog(ReadingLogCore.delete(readReadingLog(), id, System.currentTimeMillis()))
         if (activeReadingSessionId == id) activeReadingSessionId = null
+        markDirty("s:$id")
         notifyLocalChange()
     }
 
     @Synchronized
     fun clearReadingLog() {
-        writeReadingLog(ReadingLogCore.clearAll(readReadingLog(), System.currentTimeMillis()))
+        val before = readReadingLog()
+        writeReadingLog(ReadingLogCore.clearAll(before, System.currentTimeMillis()))
         activeReadingSessionId = null
+        before.forEach { markDirty("s:${it.id}") }
         notifyLocalChange()
     }
+
+    /**
+     * One record per bookmark out of all the copies there are (this device's and the cloud's). A removal removes the
+     * bookmark unless it was added again after it; when several copies are alive, the oldest one stands (the original
+     * time and the device it was first added on). The result does not depend on the order the copies are merged in.
+     */
+    private fun resolveBookmarks(all: Collection<BookmarkRecord>, now: Long): List<BookmarkRecord> {
+        val cutoff = now - TOMBSTONE_MAX_AGE_MS
+        val out = ArrayList<BookmarkRecord>()
+        for ((_, copies) in all.groupBy { it.verseKey }) {
+            val lastRemoval = copies.filter { it.deleted }.maxByOrNull { it.timestamp }
+            val alive = copies.filter { !it.deleted && (lastRemoval == null || it.timestamp > lastRemoval.timestamp) }
+            val pick = when {
+                alive.isNotEmpty() -> alive.minWithOrNull(compareBy<BookmarkRecord> { it.timestamp }.thenBy { if (it.src.isEmpty()) 1 else 0 })
+                else -> lastRemoval
+            }
+            if (pick != null && (!pick.deleted || pick.timestamp > cutoff)) out.add(pick)
+        }
+        return out
+    }
+
+    // --- Where this reading position came from, and the other device's position (from the cloud) ---
+    /** The last position of the other device (web, when this is the Android app): (surah, verse, when it was read). */
+    fun getOtherLastRead(): Triple<Int, Int, Long>? {
+        val p = (prefs.getString("other_last_read", "") ?: "").split(',')
+        if (p.size < 3) return null
+        val s = p[0].toIntOrNull(); val v = p[1].toIntOrNull(); val t = p[2].toLongOrNull()
+        return if (s != null && v != null && t != null && s in 1..114 && v >= 1) Triple(s, v, t) else null
+    }
+
+    private fun saveOtherLastRead(v: Triple<Int, Int, Long>?) {
+        prefs.edit().putString("other_last_read", if (v == null) "" else "${v.first},${v.second},${v.third}").commit()
+    }
+
+    // --- Delta sync with the cloud: one record per reading / bookmark / device position, only changes travel ---
+    private val dirty = LinkedHashSet<String>()
+    private var dirtyLoaded = false
+
+    private fun loadDirty() {
+        if (dirtyLoaded) return
+        dirtyLoaded = true
+        (prefs.getString("sync_dirty", "") ?: "").split(';').filter { it.isNotEmpty() }.forEach { dirty.add(it) }
+    }
+
+    private fun saveDirty() { prefs.edit().putString("sync_dirty", dirty.joinToString(";")).apply() }
+
+    @Synchronized private fun markDirty(token: String) {
+        loadDirty()
+        if (dirty.add(token)) saveDirty()
+    }
+
+    /** Whether the cloud is synced automatically (the default) or only when the user taps "Sync now". */
+    fun isAutoSyncEnabled(): Boolean = prefs.getBoolean("cloud_auto_sync", true)
+    fun setAutoSyncEnabled(enabled: Boolean) { prefs.edit().putBoolean("cloud_auto_sync", enabled).apply() }
+
+    /** Cloud time (nanoseconds since 1970) of the newest change already pulled; only newer ones are pulled next time. */
+    fun getSyncCursor(): Long = prefs.getLong("sync_cursor_ns", 0L)
+    fun setSyncCursor(ns: Long) { prefs.edit().putLong("sync_cursor_ns", ns).apply() }
+
+    @Synchronized fun getPendingCount(): Int { loadDirty(); return dirty.size }
+
+    /** Everything that is on this device is sent once (data from before delta sync, or imported from the old cloud copy). */
+    @Synchronized fun markEverythingDirty() {
+        loadDirty()
+        readReadingLog().forEach { dirty.add("s:${it.id}") }
+        readBookmarkRecords().forEach { dirty.add("b:${it.surahId}_${it.verseNumber}") }
+        if (getLastReadPosition() != null) dirty.add("d")
+        saveDirty()
+    }
+
+    fun isLegacyMigrated(uid: String): Boolean = prefs.getBoolean("legacy_migrated_$uid", false)
+    fun setLegacyMigrated(uid: String) { prefs.edit().putBoolean("legacy_migrated_$uid", true).apply() }
+    fun isDeltaInitialized(): Boolean = prefs.getBoolean("delta_init", false)
+    fun setDeltaInitialized() { prefs.edit().putBoolean("delta_init", true).apply() }
+
+    @Synchronized fun getPendingChanges(): PendingChanges {
+        loadDirty()
+        val sessions = readReadingLog().filter { "s:${it.id}" in dirty }
+        val bookmarks = readBookmarkRecords().filter { "b:${it.surahId}_${it.verseNumber}" in dirty }
+            .map { BookmarkSync(it.surahId, it.verseNumber, it.timestamp, it.deleted, it.src) }
+        val device = if ("d" in dirty) getLastReadPosition()?.let { DevicePos(SOURCE, it.first, it.second, getLastReadTs()) } else null
+        return PendingChanges(sessions, bookmarks, device)
+    }
+
+    /** These were stored in the cloud: they are no longer pending (unless they changed again meanwhile). */
+    @Synchronized fun markPushed(p: PendingChanges) {
+        loadDirty()
+        val sess = readReadingLog().associateBy { it.id }
+        p.sessions.forEach { if (sess[it.id] == it) dirty.remove("s:${it.id}") }
+        val bms = readBookmarkRecords().associateBy { "${it.surahId}_${it.verseNumber}" }
+        p.bookmarks.forEach {
+            val cur = bms[it.id]
+            if (cur != null && cur.timestamp == it.ts && cur.deleted == it.deleted && cur.src == it.src) dirty.remove("b:${it.id}")
+        }
+        p.device?.let { d ->
+            val pos = getLastReadPosition()
+            if (pos != null && pos.first == d.surah && pos.second == d.verse && getLastReadTs() == d.ts) dirty.remove("d")
+        }
+        saveDirty()
+        notifyPendingChanged()
+    }
+
+    /** Merges what was pulled from the cloud into this device. Returns whether anything on this device changed. */
+    @Synchronized fun applyPulled(sessions: List<ReadingSession>, bookmarks: List<BookmarkSync>, devices: List<DevicePos>): Boolean {
+        val now = System.currentTimeMillis()
+        var changed = false
+        if (sessions.isNotEmpty()) {
+            val local = readReadingLog()
+            val merged = ReadingLogCore.merge(local, sessions, now)
+            if (ReadingLogCore.signature(merged) != ReadingLogCore.signature(ReadingLogCore.prune(local, now))) {
+                writeReadingLog(merged); changed = true
+            }
+            val byId = merged.associateBy { it.id }
+            for (r in sessions) { val m = byId[r.id]; if (m != null && m != r) markDirty("s:${r.id}") } // this device's version is newer
+        }
+        if (bookmarks.isNotEmpty()) {
+            val local = readBookmarkRecords()
+            val remote = bookmarks.map { BookmarkRecord(it.surah, it.verse, it.ts, it.deleted, it.src) }
+            val resolved = resolveBookmarks(local + remote, now)
+            fun sig(l: Collection<BookmarkRecord>) = l.map { "${it.verseKey}|${it.timestamp}|${if (it.deleted) 1 else 0}|${it.src}" }.sorted()
+            if (sig(resolved) != sig(local)) { writeBookmarkRecords(resolved); changed = true }
+            val byKey = resolved.associateBy { it.verseKey }
+            for (r in remote) { val m = byKey[r.verseKey]; if (m != null && m != r) markDirty("b:${r.surahId}_${r.verseNumber}") }
+        }
+        for (d in devices) {
+            if (d.surah !in 1..114 || d.verse < 1) continue
+            if (d.src == SOURCE) {
+                val localTs = getLastReadTs()
+                if (d.ts > localTs) {
+                    prefs.edit().putInt("last_surah_id", d.surah).putInt("last_verse_num", d.verse).putLong("last_read_ts", d.ts).commit()
+                    changed = true
+                } else if (d.ts < localTs) markDirty("d")
+            } else {
+                val cur = getOtherLastRead()
+                if (cur == null || d.ts > cur.third) { saveOtherLastRead(Triple(d.surah, d.verse, d.ts)); changed = true }
+            }
+        }
+        if (changed) remoteAppliedListeners.forEach { it() }
+        return changed
+    }
+
+    private val pendingListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    fun addPendingListener(cb: () -> Unit) { pendingListeners.add(cb) }
+    private fun notifyPendingChanged() { pendingListeners.forEach { it() } }
 
     // --- Change notifications (cloud sync) ---
     private val localChangeListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -595,7 +751,10 @@ class QuranRepository(private val context: Context) {
     /** Called (from any thread) after data from another device was merged into this one. */
     fun addRemoteAppliedListener(cb: () -> Unit) { remoteAppliedListeners.add(cb) }
 
-    private fun notifyLocalChange() { localChangeListeners.forEach { it() } }
+    private fun notifyLocalChange() {
+        localChangeListeners.forEach { it() }
+        notifyPendingChanged()
+    }
 
     fun generateBackupFileName(): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
@@ -617,10 +776,15 @@ class QuranRepository(private val context: Context) {
 
         if (lastRead != null) {
             val sName = surahMap[lastRead.first]?.nameArabic ?: ""
-            sb.append("  <lastRead surah=\"").append(lastRead.first)
+            sb.append("  <lastRead src=\"").append(SOURCE).append("\" surah=\"").append(lastRead.first)
                 .append("\" surahName=\"").append(escapeXmlAttr(sName))
                 .append("\" verse=\"").append(lastRead.second)
                 .append("\" updatedAt=\"").append(getLastReadTs()).append("\" />\n")
+        }
+        val other = getOtherLastRead()
+        if (forCloud && other != null) {
+            sb.append("  <lastRead src=\"").append(Sources.other(SOURCE)).append("\" surah=\"").append(other.first)
+                .append("\" verse=\"").append(other.second).append("\" updatedAt=\"").append(other.third).append("\" />\n")
         }
 
         sb.append("  <bookmarks count=\"").append(records.count { !it.deleted }).append("\">\n")
@@ -630,6 +794,7 @@ class QuranRepository(private val context: Context) {
                 .append("\" surahName=\"").append(escapeXmlAttr(sName))
                 .append("\" verse=\"").append(bm.verseNumber)
                 .append("\" timestamp=\"").append(bm.timestamp).append("\"")
+            if (bm.src.isNotEmpty()) sb.append(" o=\"").append(bm.src).append("\"")
             if (bm.deleted) sb.append(" deleted=\"1\"")
             sb.append(" />\n")
         }
@@ -639,6 +804,7 @@ class QuranRepository(private val context: Context) {
         for (r in sessions) {
             sb.append("    <s i=\"").append(r.id).append("\" r=\"").append(r.surah).append("\" f=\"").append(r.from)
                 .append("\" t=\"").append(r.to).append("\" a=\"").append(r.startMs).append("\" e=\"").append(r.endMs).append("\"")
+            if (r.src.isNotEmpty()) sb.append(" o=\"").append(r.src).append("\"")
             if (r.deleted) sb.append(" d=\"1\"")
             sb.append(" />\n")
         }
@@ -652,12 +818,12 @@ class QuranRepository(private val context: Context) {
     /** The XML kept in the user's cloud copy. */
     fun exportCloudXml(): String = buildXml(BuildConfig.VERSION_NAME, forCloud = true)
 
-    private class ParsedBackup(val lastRead: Triple<Int, Int, Long>?, val bookmarks: List<BookmarkRecord>, val sessions: List<ReadingSession>)
+    private class ParsedBackup(val lastReads: Map<String, Triple<Int, Int, Long>>, val bookmarks: List<BookmarkRecord>, val sessions: List<ReadingSession>)
 
     private fun parseBackupXml(xmlContent: String): ParsedBackup {
         val parser = Xml.newPullParser()
         parser.setInput(StringReader(xmlContent))
-        var lastRead: Triple<Int, Int, Long>? = null
+        val lastReads = HashMap<String, Triple<Int, Int, Long>>()
         val bookmarks = ArrayList<BookmarkRecord>()
         val sessions = ArrayList<ReadingSession>()
         var event = parser.eventType
@@ -669,7 +835,7 @@ class QuranRepository(private val context: Context) {
                         val v = parser.getAttributeValue(null, "verse")?.toIntOrNull()
                         val ts = parser.getAttributeValue(null, "updatedAt")?.toLongOrNull()
                         if (s != null && v != null && s in 1..114 && v >= 1) {
-                            lastRead = Triple(s, v, if (ts != null && ts > 0L) ts else 1L)
+                            lastReads[parser.getAttributeValue(null, "src").orEmpty()] = Triple(s, v, if (ts != null && ts > 0L) ts else 1L)
                         }
                     }
                     "s" -> {
@@ -681,7 +847,7 @@ class QuranRepository(private val context: Context) {
                         val e = parser.getAttributeValue(null, "e")?.toLongOrNull()
                         val d = parser.getAttributeValue(null, "d") == "1"
                         if (!id.isNullOrEmpty() && r != null && f != null && t != null && a != null && e != null && r in 1..114 && f >= 1 && t >= f) {
-                            sessions.add(ReadingSession(id, r, f, t, a, e, d))
+                            sessions.add(ReadingSession(id, r, f, t, a, e, d, parser.getAttributeValue(null, "o").orEmpty()))
                         }
                     }
                     "bookmark" -> {
@@ -690,35 +856,35 @@ class QuranRepository(private val context: Context) {
                         val ts = parser.getAttributeValue(null, "timestamp")?.toLongOrNull() ?: System.currentTimeMillis()
                         val deleted = parser.getAttributeValue(null, "deleted") == "1"
                         if (s != null && v != null && s in 1..114 && v >= 1) {
-                            bookmarks.add(BookmarkRecord(s, v, ts, deleted))
+                            bookmarks.add(BookmarkRecord(s, v, ts, deleted, parser.getAttributeValue(null, "o").orEmpty()))
                         }
                     }
                 }
             }
             event = parser.next()
         }
-        return ParsedBackup(lastRead, bookmarks, sessions)
+        return ParsedBackup(lastReads, bookmarks, sessions)
     }
 
     /** Restores lastRead and bookmarks from an exported XML backup. Returns (restoredLastRead, bookmarkCount). */
     fun importReadingHistoryXml(xmlContent: String): Pair<Pair<Int, Int>?, Int> {
         val parsed = parseBackupXml(xmlContent)
         val imported = parsed.bookmarks.filter { !it.deleted }
-        val restoredLastRead = parsed.lastRead?.let { Pair(it.first, it.second) }
+        val ownLast = parsed.lastReads[SOURCE] ?: parsed.lastReads[""]
+        val restoredLastRead = ownLast?.let { Pair(it.first, it.second) }
         if (restoredLastRead != null) {
             commitLastReadPosition(restoredLastRead.first, restoredLastRead.second)
         }
         if (imported.isNotEmpty()) {
-            val merged = LinkedHashMap<String, BookmarkRecord>()
-            for (existing in readBookmarkRecords()) merged[existing.verseKey] = existing
             val now = System.currentTimeMillis()
-            for (bm in imported) {
-                // A bookmark removed after the backup was made is brought back by restoring it.
-                val removed = merged[bm.verseKey]
-                val stamp = if (removed != null && removed.deleted && removed.timestamp >= bm.timestamp) now else bm.timestamp
-                merged[bm.verseKey] = bm.copy(timestamp = stamp, deleted = false)
+            val local = readBookmarkRecords()
+            val localByKey = local.associateBy { it.verseKey }
+            // A bookmark removed after the backup was made is brought back by restoring it (as added now).
+            val restored = imported.map { bm ->
+                val removed = localByKey[bm.verseKey]
+                if (removed != null && removed.deleted && removed.timestamp >= bm.timestamp) bm.copy(timestamp = now) else bm
             }
-            writeBookmarkRecords(merged.values)
+            writeBookmarkRecords(resolveBookmarks(local + restored, now))
         }
         val importedSessions = parsed.sessions.filter { !it.deleted }
         if (importedSessions.isNotEmpty()) {
@@ -733,48 +899,46 @@ class QuranRepository(private val context: Context) {
      * Returns (changedLocal, needsPush): whether this device changed, and whether the cloud copy must be updated.
      */
     fun mergeCloudXml(remoteXml: String?): Pair<Boolean, Boolean> {
-        val remote = if (remoteXml != null) parseBackupXml(remoteXml) else ParsedBackup(null, emptyList(), emptyList())
+        val remote = if (remoteXml != null) parseBackupXml(remoteXml) else ParsedBackup(emptyMap(), emptyList(), emptyList())
+        val nowMs = System.currentTimeMillis()
+
+        // Bookmarks: one resolved record per bookmark out of this device's and the cloud's copies
         val localRecords = readBookmarkRecords()
+        val merged = resolveBookmarks(localRecords + remote.bookmarks, nowMs)
+
+        // Last positions: this device's own and the other device's, each kept apart; the newest of each wins
         val localPos = getLastReadPosition()
         val localTs = getLastReadTs()
-        val localLast = localPos?.let { Triple(it.first, it.second, localTs) }
+        val localOwn = localPos?.let { Triple(it.first, it.second, localTs) }
+        var own = localOwn
+        remote.lastReads[SOURCE]?.let { r -> if (own == null || r.third > own!!.third) own = r }
+        val localOther = getOtherLastRead()
+        var other = localOther
+        remote.lastReads[Sources.other(SOURCE)]?.let { r -> if (other == null || r.third > other!!.third) other = r }
 
-        val byKey = HashMap<String, BookmarkRecord>()
-        for (b in localRecords + remote.bookmarks) {
-            val cur = byKey[b.verseKey]
-            if (cur == null || b.timestamp > cur.timestamp || (b.timestamp == cur.timestamp && b.deleted)) byKey[b.verseKey] = b
-        }
-        val cutoff = System.currentTimeMillis() - TOMBSTONE_MAX_AGE_MS
-        val merged = byKey.values.filter { !it.deleted || it.timestamp > cutoff }
-
-        var last = localLast
-        val rl = remote.lastRead
-        if (rl != null && (last == null || rl.third > last.third)) last = rl
-
-        fun sig(list: Collection<BookmarkRecord>) =
-            list.map { "${it.verseKey}|${it.timestamp}|${if (it.deleted) 1 else 0}" }.sorted().joinToString(";")
-        fun lastSig(l: Triple<Int, Int, Long>?) = if (l == null) "" else "${l.first}:${l.second}@${l.third}"
-
-        val nowMs = System.currentTimeMillis()
+        // Reading history
         val localSessions = synchronized(this) { readReadingLog() }
         val mergedSessions = ReadingLogCore.merge(localSessions, remote.sessions, nowMs)
         val remoteSessionsPruned = ReadingLogCore.prune(remote.sessions, nowMs)
 
-        val changedLocal = sig(merged) != sig(localRecords) || lastSig(last) != lastSig(localLast) ||
+        fun sig(list: Collection<BookmarkRecord>) =
+            list.map { "${it.verseKey}|${it.timestamp}|${if (it.deleted) 1 else 0}|${it.src}" }.sorted().joinToString(";")
+        fun lastSig(l: Triple<Int, Int, Long>?) = if (l == null) "" else "${l.first}:${l.second}@${l.third}"
+
+        val changedLocal = sig(merged) != sig(localRecords) ||
+            lastSig(own) != lastSig(localOwn) || lastSig(other) != lastSig(localOther) ||
             ReadingLogCore.signature(mergedSessions) != ReadingLogCore.signature(ReadingLogCore.prune(localSessions, nowMs))
-        val needsPush = remoteXml == null || sig(merged) != sig(remote.bookmarks) || lastSig(last) != lastSig(rl) ||
+        val needsPush = remoteXml == null || sig(merged) != sig(remote.bookmarks) ||
+            lastSig(own) != lastSig(remote.lastReads[SOURCE]) || lastSig(other) != lastSig(remote.lastReads[Sources.other(SOURCE)]) ||
             ReadingLogCore.signature(mergedSessions) != ReadingLogCore.signature(remoteSessionsPruned)
 
         if (changedLocal) {
             writeBookmarkRecords(merged)
             synchronized(this) { writeReadingLog(mergedSessions) }
-            if (last != null) {
-                prefs.edit()
-                    .putInt("last_surah_id", last.first)
-                    .putInt("last_verse_num", last.second)
-                    .putLong("last_read_ts", last.third)
-                    .commit()
+            own?.let {
+                prefs.edit().putInt("last_surah_id", it.first).putInt("last_verse_num", it.second).putLong("last_read_ts", it.third).commit()
             }
+            if (lastSig(other) != lastSig(localOther)) saveOtherLastRead(other)
             remoteAppliedListeners.forEach { it() }
         }
         return Pair(changedLocal, needsPush)
@@ -790,6 +954,8 @@ class QuranRepository(private val context: Context) {
 
     companion object {
         private const val TOMBSTONE_MAX_AGE_MS = 90L * 24 * 3600 * 1000
+        /** What this app is, for tagging where a reading / bookmark / position was made. */
+        const val SOURCE = Sources.ANDROID
 
         fun normalizeArabic(input: String): String {
             val sb = StringBuilder(input.length)

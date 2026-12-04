@@ -11,7 +11,30 @@ data class ReadingSession(
     val startMs: Long,
     val endMs: Long,
     /** A removed entry, kept (dated) so that the removal reaches the other devices. */
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    /** Where it was read: [Sources.ANDROID], [Sources.WEB], or empty when unknown (written by an older version). */
+    val src: String = ""
+)
+
+/** The devices a reading, a bookmark or a last position can come from. */
+object Sources {
+    const val ANDROID = "a"
+    const val WEB = "w"
+    fun other(src: String) = if (src == ANDROID) WEB else ANDROID
+}
+
+/** One row of the history page: readings of one surah that join up, shown as a single connected part. */
+data class HistoryRow(
+    val ids: List<String>,
+    val surah: Int,
+    val from: Int,
+    val to: Int,
+    /** When the first / the last verse of the row was read (original reading time, not sync time). */
+    val startMs: Long,
+    val endMs: Long,
+    val sources: List<String>,
+    /** The separate readings this row joins (each keeps its own original time and source). */
+    val parts: List<ReadingSession> = emptyList()
 )
 
 /**
@@ -44,7 +67,8 @@ object ReadingLogCore {
         verse: Int,
         now: Long,
         newId: () -> String,
-        startHint: Int? = null
+        startHint: Int? = null,
+        src: String = ""
     ): Pair<List<ReadingSession>, String> {
         val active = if (activeId == null) null else list.firstOrNull { it.id == activeId && !it.deleted }
         val continues = active != null && active.surah == surah &&
@@ -55,7 +79,7 @@ object ReadingLogCore {
             return Pair(list.map { if (it.id == active.id) updated else it }, active.id)
         }
         val first = if (startHint != null && startHint >= 1 && startHint <= verse && verse - startHint <= START_HINT_MAX_BACK) startHint else verse
-        val created = ReadingSession(newId(), surah, first, verse, now, now)
+        val created = ReadingSession(newId(), surah, first, verse, now, now, src = src)
         return Pair(list + created, created.id)
     }
 
@@ -71,7 +95,7 @@ object ReadingLogCore {
         val byId = HashMap<String, ReadingSession>()
         for (s in a + b) {
             val cur = byId[s.id]
-            if (cur == null || s.endMs > cur.endMs || (s.endMs == cur.endMs && s.deleted && !cur.deleted)) byId[s.id] = s
+            if (cur == null || s.endMs > cur.endMs || (s.endMs == cur.endMs && ((s.deleted && !cur.deleted) || (cur.src.isEmpty() && s.src.isNotEmpty())))) byId[s.id] = s
         }
         return prune(byId.values.toList(), now)
     }
@@ -88,5 +112,52 @@ object ReadingLogCore {
         list.filter { !it.deleted }.sortedByDescending { it.startMs }
 
     fun signature(list: Collection<ReadingSession>): String =
-        list.map { "${it.id}|${it.surah}|${it.from}|${it.to}|${it.startMs}|${it.endMs}|${if (it.deleted) 1 else 0}" }.sorted().joinToString(";")
+        list.map { "${it.id}|${it.surah}|${it.from}|${it.to}|${it.startMs}|${it.endMs}|${if (it.deleted) 1 else 0}|${it.src}" }.sorted().joinToString(";")
+
+    private fun dayOf(ms: Long): Int {
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+        return c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+
+    /**
+     * The rows of the history page. Every reading stays a separate record (with its own source and original time);
+     * only the display joins readings of the same surah, read on the same (local) day, whose verses touch or overlap,
+     * whichever device they were read on. Rows are ordered by the original reading time, newest first.
+     */
+    fun group(sessions: List<ReadingSession>): List<HistoryRow> {
+        val rows = ArrayList<HistoryRow>()
+        for ((_, ofSurah) in sessions.filter { !it.deleted }.groupBy { it.surah }) {
+            val open = ArrayList<HistoryRow>() // rows still able to take more readings
+            for (s in ofSurah.sortedBy { it.startMs }) {
+                val i = open.indexOfLast { dayOf(it.startMs) == dayOf(s.startMs) && s.from <= it.to + 1 && s.to >= it.from - 1 }
+                if (i >= 0) {
+                    val c = open[i]
+                    open[i] = c.copy(
+                        ids = c.ids + s.id, from = minOf(c.from, s.from), to = maxOf(c.to, s.to),
+                        endMs = maxOf(c.endMs, s.endMs),
+                        sources = if (s.src.isNotEmpty() && s.src !in c.sources) c.sources + s.src else c.sources,
+                        parts = c.parts + s
+                    )
+                } else {
+                    open.add(HistoryRow(listOf(s.id), s.surah, s.from, s.to, s.startMs, s.endMs,
+                        if (s.src.isNotEmpty()) listOf(s.src) else emptyList(), listOf(s)))
+                }
+            }
+            rows.addAll(open)
+        }
+        return rows.sortedByDescending { it.startMs }
+    }
+}
+
+/** A bookmark as it travels to / from the cloud (one record per bookmark; a removed one stays as a dated tombstone). */
+data class BookmarkSync(val surah: Int, val verse: Int, val ts: Long, val deleted: Boolean, val src: String) {
+    val id: String get() = "${surah}_$verse"
+}
+
+/** The last reading position of one device. */
+data class DevicePos(val src: String, val surah: Int, val verse: Int, val ts: Long)
+
+/** What changed on this device and has not reached the cloud yet. */
+data class PendingChanges(val sessions: List<ReadingSession>, val bookmarks: List<BookmarkSync>, val device: DevicePos?) {
+    val count: Int get() = sessions.size + bookmarks.size + (if (device != null) 1 else 0)
 }

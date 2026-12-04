@@ -110,4 +110,49 @@ class ReadingLogCoreTest {
         for (v in listOf(11, 14)) { val r = ReadingLogCore.credit(list, active, 2, v, t0 + 200_000L + v * 1000L, ::id); list = r.first; active = r.second }
         assertEquals(1, list.size); assertEquals(1, list[0].from); assertEquals(14, list[0].to)
     }
+
+    private fun ses(id: String, surah: Int, from: Int, to: Int, start: Long, end: Long = start, src: String = "") =
+        ReadingSession(id, surah, from, to, start, end, src = src)
+
+    @Test fun contiguousReadingsFromTwoDevicesJoinIntoOneRow() {
+        val h = 3_600_000L
+        val rows = ReadingLogCore.group(listOf(
+            ses("w1", 2, 1, 5, t0, t0 + 600_000, Sources.WEB),
+            ses("a1", 2, 6, 10, t0 + h / 2, t0 + h / 2 + 300_000, Sources.ANDROID)
+        ))
+        assertEquals(1, rows.size)
+        assertEquals(1, rows[0].from); assertEquals(10, rows[0].to)
+        assertEquals(t0, rows[0].startMs)                                 // the original reading time of the first part
+        assertEquals(listOf(Sources.WEB, Sources.ANDROID), rows[0].sources)
+        assertEquals(setOf("w1", "a1"), rows[0].ids.toSet())
+    }
+
+    @Test fun readingsThatDoNotJoinStaySeparateAndAreOrderedByReadingTime() {
+        val day = 24 * 3_600_000L
+        val rows = ReadingLogCore.group(listOf(
+            ses("a", 2, 1, 5, t0, src = Sources.WEB),
+            ses("b", 2, 6, 10, t0 + 3 * day, src = Sources.ANDROID),         // adjacent verses, but another day
+            ses("c", 3, 1, 4, t0 + 2 * day, src = Sources.ANDROID),          // another surah
+            ses("d", 2, 30, 40, t0 + day / 24, src = Sources.WEB)            // same day, not adjacent
+        ))
+        assertEquals(4, rows.size)
+        assertEquals(listOf("b", "c", "d", "a"), rows.map { it.ids.single() })   // newest first by original time
+    }
+
+    @Test fun connectedReadingsOfTheSameDayAreOneExpandableRow() {
+        val h = 3_600_000L
+        val base = java.util.Calendar.getInstance().apply { set(2026, 5, 10, 8, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+        val rows = ReadingLogCore.group(listOf(
+            ses("a", 2, 1, 5, base, src = Sources.WEB),
+            ses("b", 2, 6, 10, base + 5 * h, src = Sources.ANDROID)           // same day, touching verses, hours apart
+        ))
+        assertEquals(1, rows.size)
+        assertEquals(2, rows[0].parts.size)
+        assertEquals(listOf(Sources.WEB, Sources.ANDROID), rows[0].sources)
+        assertEquals(1, rows[0].from); assertEquals(10, rows[0].to)
+    }
+
+    @Test fun deletedReadingsAreNotShown() {
+        assertTrue(ReadingLogCore.group(listOf(ses("x", 2, 1, 5, t0).copy(deleted = true))).isEmpty())
+    }
 }
