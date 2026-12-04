@@ -186,6 +186,7 @@ fun HomeScreen(
     onOpenSurah: (surahId: Int, initialVerse: Int) -> Unit,
     onOpenSurahFromVoice: (surahId: Int, initialVerse: Int) -> Unit,
     onRemoveBookmark: (surahId: Int, verseNumber: Int) -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val tilawaState by tilawaEngine.state.collectAsState()
@@ -259,13 +260,19 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
-                    Text(
-                        text = if (LocalTajweedEnabled.current) strings.subtitleTajweed else strings.subtitleNormal,
-                        color = SubtleText,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                }
+
+                // Reading History Button
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(PillBackground)
+                        .border(1.dp, PillBorder, CircleShape)
+                        .clickable { onOpenHistory() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    HistoryIcon(color = PureWhite, modifier = Modifier.size(22.dp))
                 }
 
                 // Settings Button (⚙)
@@ -1463,6 +1470,18 @@ fun ContinuousReaderScreen(
                 delay(180)
                 if (!isLayoutTransitioning) {
                     onSaveReadingPosition(surahId, currentReadingVerseNumber)
+                }
+            }
+
+            // 3. Reading history: a verse that stays in front of the reader long enough counts as read
+            LaunchedEffect(currentReadingVerseNumber, surahId) {
+                delay(ReadingLogCore.MIN_DWELL_MS)
+                if (!isLayoutTransitioning) {
+                    // A session that starts here begins at the topmost verse on screen (the reader reads from the top).
+                    val topIdx = listState.firstVisibleItemIndex
+                    val topVerse = if (topIdx < headerItemsCount) 1 else centeredLines.getOrNull(topIdx - headerItemsCount)
+                        ?.tokens?.firstOrNull()?.verse?.verseNumber
+                    repo.recordReading(surahId, currentReadingVerseNumber, topVerse)
                 }
             }
 

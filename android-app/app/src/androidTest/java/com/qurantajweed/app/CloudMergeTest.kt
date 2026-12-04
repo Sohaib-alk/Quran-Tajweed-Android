@@ -88,4 +88,44 @@ class CloudMergeTest {
         try { repo.mergeCloudXml("<not xml") } catch (_: Exception) { threw = true }
         assertTrue(threw)
     }
+
+    @Test fun readingHistoryIsRecordedAndSurvivesReinstallThroughTheCloudCopy() {
+        repo.recordReading(2, 1); repo.recordReading(2, 2); repo.recordReading(2, 3)
+        repo.recordReading(3, 1)                                  // jump to another surah: its own session
+        val before = repo.getReadingSessions()
+        assertEquals(2, before.size)
+        assertEquals(Pair(1, 3), before.first { it.surah == 2 }.let { Pair(it.from, it.to) })
+        assertTrue(repo.exportReadingHistoryXml().contains("<readingLog"))
+        val cloud = repo.exportCloudXml()
+
+        // "Reinstall": wipe everything, then sync from the cloud copy
+        ctx.getSharedPreferences("quran_native_oled_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val fresh = QuranRepository(ctx)
+        assertTrue(fresh.getReadingSessions().isEmpty())
+        val (changed, _) = fresh.mergeCloudXml(cloud)
+        assertTrue(changed)
+        val after = fresh.getReadingSessions()
+        assertEquals(before.map { listOf(it.id, it.surah, it.from, it.to, it.startMs, it.endMs) }.toSet(),
+            after.map { listOf(it.id, it.surah, it.from, it.to, it.startMs, it.endMs) }.toSet())
+    }
+
+    @Test fun deletedHistoryEntryStaysDeletedAfterSync() {
+        repo.recordReading(5, 1)
+        val id = repo.getReadingSessions()[0].id
+        val older = repo.exportCloudXml()
+        Thread.sleep(5)
+        repo.deleteReadingSession(id)
+        val (_, push) = repo.mergeCloudXml(older)
+        assertTrue(repo.getReadingSessions().isEmpty()); assertTrue(push)
+        assertFalse(repo.exportReadingHistoryXml().contains("i=\"$id\""))
+    }
+
+    @Test fun historyOfAnotherDeviceArrives() {
+        val now = System.currentTimeMillis()
+        val xml = """<?xml version="1.0"?><quran_tajweed_backup format="2"><readingLog><s i="web1" r="18" f="1" t="10" a="${now - 5000}" e="${now - 1000}"/></readingLog></quran_tajweed_backup>"""
+        val (changed, _) = repo.mergeCloudXml(xml)
+        assertTrue(changed)
+        val s = repo.getReadingSessions().single()
+        assertEquals(18, s.surah); assertEquals(1, s.from); assertEquals(10, s.to)
+    }
 }

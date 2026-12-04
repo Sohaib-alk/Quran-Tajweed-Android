@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
             val appLayoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
 
             var showSettingsDialog by remember { mutableStateOf(false) }
+            var showHistory by remember { mutableStateOf(false) }
             var autoScrollSpeed by remember { mutableFloatStateOf(repo.getAutoScrollSpeed()) }
             var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled() && tilawaEngine.isModelReady()) }
             var voiceMistakesEnabled by remember { mutableStateOf(repo.isVoiceMistakesEnabled()) }
@@ -351,6 +352,9 @@ class MainActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
+                            onOpenHistory = {
+                                showHistory = true
+                            },
                             onOpenSettings = {
                                 showSettingsDialog = true
                             }
@@ -408,6 +412,23 @@ class MainActivity : ComponentActivity() {
                             onRequestMicPermission = { onGranted ->
                                 requestMicPermissionAndRun(onGranted)
                             }
+                        )
+                    }
+
+                    if (showHistory) {
+                        ReadingHistoryPage(
+                            repo = repo,
+                            refreshKey = remoteDataVersion,
+                            onOpen = { surahId, verse ->
+                                showHistory = false
+                                tilawaEngine.stopListening()
+                                activeInitialVerseState = verse
+                                currentReadingVerseNumber = verse
+                                activeSurahIdState = surahId
+                                repo.saveLastReadPosition(surahId, verse)
+                                lastRead = Pair(surahId, verse)
+                            },
+                            onDismiss = { showHistory = false }
                         )
                     }
 

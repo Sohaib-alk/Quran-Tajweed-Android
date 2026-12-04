@@ -522,6 +522,69 @@ class QuranRepository(private val context: Context) {
         notifyLocalChange()
     }
 
+    // --- Automatic reading history (see ReadingLogCore) ---
+    private var readingLogCache: List<ReadingSession>? = null
+    /** The session this process is extending (null until the first verse is credited). */
+    private var activeReadingSessionId: String? = null
+
+    private fun readReadingLog(): List<ReadingSession> {
+        readingLogCache?.let { return it }
+        val raw = prefs.getString("reading_log_v1", "") ?: ""
+        val list = if (raw.isBlank()) emptyList() else raw.split(';').mapNotNull { token ->
+            val p = token.split(',')
+            if (p.size >= 6) {
+                val surah = p[1].toIntOrNull(); val from = p[2].toIntOrNull(); val to = p[3].toIntOrNull()
+                val st = p[4].toLongOrNull(); val en = p[5].toLongOrNull()
+                if (p[0].isNotEmpty() && surah != null && from != null && to != null && st != null && en != null && surah in 1..114 && from >= 1 && to >= from) {
+                    ReadingSession(p[0], surah, from, to, st, en, p.getOrNull(6) == "1")
+                } else null
+            } else null
+        }
+        readingLogCache = list
+        return list
+    }
+
+    private fun writeReadingLog(list: List<ReadingSession>) {
+        readingLogCache = list
+        val serialized = list.joinToString(";") {
+            "${it.id},${it.surah},${it.from},${it.to},${it.startMs},${it.endMs}${if (it.deleted) ",1" else ""}"
+        }
+        prefs.edit().putString("reading_log_v1", serialized).apply()
+    }
+
+    /** The reading history, newest first. */
+    @Synchronized
+    fun getReadingSessions(): List<ReadingSession> = ReadingLogCore.live(readReadingLog())
+
+    /** [verse] of [surahId] was read (it stayed in front of the reader long enough). Called by the reader. */
+    @Synchronized
+    fun recordReading(surahId: Int, verse: Int, startHint: Int? = null) {
+        if (surahId !in 1..114 || verse < 1) return
+        val now = System.currentTimeMillis()
+        val (updated, id) = ReadingLogCore.credit(
+            readReadingLog(), activeReadingSessionId, surahId, verse, now,
+            newId = { java.lang.Long.toString(now, 36) + java.lang.Integer.toString((Math.random() * 1296).toInt(), 36).padStart(2, '0') },
+            startHint = startHint
+        )
+        activeReadingSessionId = id
+        writeReadingLog(ReadingLogCore.prune(updated, now))
+        notifyLocalChange()
+    }
+
+    @Synchronized
+    fun deleteReadingSession(id: String) {
+        writeReadingLog(ReadingLogCore.delete(readReadingLog(), id, System.currentTimeMillis()))
+        if (activeReadingSessionId == id) activeReadingSessionId = null
+        notifyLocalChange()
+    }
+
+    @Synchronized
+    fun clearReadingLog() {
+        writeReadingLog(ReadingLogCore.clearAll(readReadingLog(), System.currentTimeMillis()))
+        activeReadingSessionId = null
+        notifyLocalChange()
+    }
+
     // --- Change notifications (cloud sync) ---
     private val localChangeListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val remoteAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -571,6 +634,15 @@ class QuranRepository(private val context: Context) {
             sb.append(" />\n")
         }
         sb.append("  </bookmarks>\n")
+        val sessions = readReadingLog().filter { forCloud || !it.deleted }.sortedByDescending { it.startMs }
+        sb.append("  <readingLog count=\"").append(sessions.count { !it.deleted }).append("\">\n")
+        for (r in sessions) {
+            sb.append("    <s i=\"").append(r.id).append("\" r=\"").append(r.surah).append("\" f=\"").append(r.from)
+                .append("\" t=\"").append(r.to).append("\" a=\"").append(r.startMs).append("\" e=\"").append(r.endMs).append("\"")
+            if (r.deleted) sb.append(" d=\"1\"")
+            sb.append(" />\n")
+        }
+        sb.append("  </readingLog>\n")
         sb.append("</quran_tajweed_backup>\n")
         return sb.toString()
     }
@@ -580,13 +652,14 @@ class QuranRepository(private val context: Context) {
     /** The XML kept in the user's cloud copy. */
     fun exportCloudXml(): String = buildXml(BuildConfig.VERSION_NAME, forCloud = true)
 
-    private class ParsedBackup(val lastRead: Triple<Int, Int, Long>?, val bookmarks: List<BookmarkRecord>)
+    private class ParsedBackup(val lastRead: Triple<Int, Int, Long>?, val bookmarks: List<BookmarkRecord>, val sessions: List<ReadingSession>)
 
     private fun parseBackupXml(xmlContent: String): ParsedBackup {
         val parser = Xml.newPullParser()
         parser.setInput(StringReader(xmlContent))
         var lastRead: Triple<Int, Int, Long>? = null
         val bookmarks = ArrayList<BookmarkRecord>()
+        val sessions = ArrayList<ReadingSession>()
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
@@ -597,6 +670,18 @@ class QuranRepository(private val context: Context) {
                         val ts = parser.getAttributeValue(null, "updatedAt")?.toLongOrNull()
                         if (s != null && v != null && s in 1..114 && v >= 1) {
                             lastRead = Triple(s, v, if (ts != null && ts > 0L) ts else 1L)
+                        }
+                    }
+                    "s" -> {
+                        val id = parser.getAttributeValue(null, "i")
+                        val r = parser.getAttributeValue(null, "r")?.toIntOrNull()
+                        val f = parser.getAttributeValue(null, "f")?.toIntOrNull()
+                        val t = parser.getAttributeValue(null, "t")?.toIntOrNull()
+                        val a = parser.getAttributeValue(null, "a")?.toLongOrNull()
+                        val e = parser.getAttributeValue(null, "e")?.toLongOrNull()
+                        val d = parser.getAttributeValue(null, "d") == "1"
+                        if (!id.isNullOrEmpty() && r != null && f != null && t != null && a != null && e != null && r in 1..114 && f >= 1 && t >= f) {
+                            sessions.add(ReadingSession(id, r, f, t, a, e, d))
                         }
                     }
                     "bookmark" -> {
@@ -612,7 +697,7 @@ class QuranRepository(private val context: Context) {
             }
             event = parser.next()
         }
-        return ParsedBackup(lastRead, bookmarks)
+        return ParsedBackup(lastRead, bookmarks, sessions)
     }
 
     /** Restores lastRead and bookmarks from an exported XML backup. Returns (restoredLastRead, bookmarkCount). */
@@ -635,6 +720,10 @@ class QuranRepository(private val context: Context) {
             }
             writeBookmarkRecords(merged.values)
         }
+        val importedSessions = parsed.sessions.filter { !it.deleted }
+        if (importedSessions.isNotEmpty()) {
+            synchronized(this) { writeReadingLog(ReadingLogCore.merge(readReadingLog(), importedSessions, System.currentTimeMillis())) }
+        }
         notifyLocalChange()
         return Pair(restoredLastRead, imported.size)
     }
@@ -644,7 +733,7 @@ class QuranRepository(private val context: Context) {
      * Returns (changedLocal, needsPush): whether this device changed, and whether the cloud copy must be updated.
      */
     fun mergeCloudXml(remoteXml: String?): Pair<Boolean, Boolean> {
-        val remote = if (remoteXml != null) parseBackupXml(remoteXml) else ParsedBackup(null, emptyList())
+        val remote = if (remoteXml != null) parseBackupXml(remoteXml) else ParsedBackup(null, emptyList(), emptyList())
         val localRecords = readBookmarkRecords()
         val localPos = getLastReadPosition()
         val localTs = getLastReadTs()
@@ -666,11 +755,19 @@ class QuranRepository(private val context: Context) {
             list.map { "${it.verseKey}|${it.timestamp}|${if (it.deleted) 1 else 0}" }.sorted().joinToString(";")
         fun lastSig(l: Triple<Int, Int, Long>?) = if (l == null) "" else "${l.first}:${l.second}@${l.third}"
 
-        val changedLocal = sig(merged) != sig(localRecords) || lastSig(last) != lastSig(localLast)
-        val needsPush = remoteXml == null || sig(merged) != sig(remote.bookmarks) || lastSig(last) != lastSig(rl)
+        val nowMs = System.currentTimeMillis()
+        val localSessions = synchronized(this) { readReadingLog() }
+        val mergedSessions = ReadingLogCore.merge(localSessions, remote.sessions, nowMs)
+        val remoteSessionsPruned = ReadingLogCore.prune(remote.sessions, nowMs)
+
+        val changedLocal = sig(merged) != sig(localRecords) || lastSig(last) != lastSig(localLast) ||
+            ReadingLogCore.signature(mergedSessions) != ReadingLogCore.signature(ReadingLogCore.prune(localSessions, nowMs))
+        val needsPush = remoteXml == null || sig(merged) != sig(remote.bookmarks) || lastSig(last) != lastSig(rl) ||
+            ReadingLogCore.signature(mergedSessions) != ReadingLogCore.signature(remoteSessionsPruned)
 
         if (changedLocal) {
             writeBookmarkRecords(merged)
+            synchronized(this) { writeReadingLog(mergedSessions) }
             if (last != null) {
                 prefs.edit()
                     .putInt("last_surah_id", last.first)
