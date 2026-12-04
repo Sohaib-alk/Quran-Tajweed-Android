@@ -246,6 +246,7 @@ class MainActivity : ComponentActivity() {
             var voiceFollowEnabled by remember { mutableStateOf(repo.isVoiceFollowEnabled() && tilawaEngine.isModelReady()) }
             var voiceMistakesEnabled by remember { mutableStateOf(repo.isVoiceMistakesEnabled()) }
             var voiceHighlightOpacity by remember { mutableFloatStateOf(repo.getVoiceHighlightOpacity()) }
+            var autoNextPage by remember { mutableStateOf(repo.isAutoNextPageEnabled()) }
             var voiceVibrateEnabled by remember { mutableStateOf(repo.isVoiceVibrateEnabled()) }
             var voiceVibrateStrength by remember { mutableFloatStateOf(repo.getVoiceVibrateStrength()) }
 
@@ -412,6 +413,7 @@ class MainActivity : ComponentActivity() {
                             voiceHighlightOpacity = voiceHighlightOpacity,
                             voiceVibrateEnabled = voiceVibrateEnabled,
                             voiceVibrateStrength = voiceVibrateStrength,
+                            autoNextPage = autoNextPage,
                             onVibrateAlert = { strength -> triggerMistakeVibration(strength) },
                             onRequestMicPermission = { onGranted ->
                                 requestMicPermissionAndRun(onGranted)
@@ -478,6 +480,11 @@ class MainActivity : ComponentActivity() {
                             onVoiceHighlightOpacityChange = { newOpacity ->
                                 voiceHighlightOpacity = newOpacity
                                 repo.saveVoiceHighlightOpacity(newOpacity)
+                            },
+                            autoNextPage = autoNextPage,
+                            onAutoNextPageChange = { enabled ->
+                                autoNextPage = enabled
+                                repo.saveAutoNextPageEnabled(enabled)
                             },
                             voiceVibrateEnabled = voiceVibrateEnabled,
                             onVoiceVibrateEnabledChange = { enabled ->

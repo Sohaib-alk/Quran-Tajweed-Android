@@ -395,6 +395,10 @@ class QuranRepository(private val context: Context) {
         prefs.edit().putBoolean("voice_follow_enabled", enabled).apply()
     }
 
+    /** While following the voice: when the reader reaches the last words of a Mushaf page, show the next page (on by default). */
+    fun isAutoNextPageEnabled(): Boolean = prefs.getBoolean("voice_auto_next_page", true)
+    fun saveAutoNextPageEnabled(enabled: Boolean) { prefs.edit().putBoolean("voice_auto_next_page", enabled).apply() }
+
     fun isVoiceMistakesEnabled(): Boolean {
         return prefs.getBoolean("voice_mistakes_enabled", false)
     }
