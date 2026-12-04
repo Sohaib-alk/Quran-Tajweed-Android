@@ -1093,7 +1093,7 @@ fun ContinuousReaderScreen(
     voiceHighlightOpacity: Float,
     voiceVibrateEnabled: Boolean,
     voiceVibrateStrength: Float,
-    autoNextPage: Boolean,
+    autoNextSurah: Boolean,
     onVibrateAlert: (Float) -> Unit,
     onRequestMicPermission: (onGranted: () -> Unit) -> Unit
 ) {
@@ -1223,8 +1223,7 @@ fun ContinuousReaderScreen(
 
             // Voice-driven scrolling + fast altered-word (RED) & skipped-word/ayah (YELLOW) detection + vibration
             var lastVoiceScrolledLine by remember(surahId) { mutableIntStateOf(-1) }
-            var pageJumpedTo by remember(surahId) { mutableIntStateOf(-1) }
-            var pageAnchored by remember(surahId) { mutableStateOf(false) }
+            var autoAdvanced by remember(surahId) { mutableStateOf(false) }
             var lastLockedPos by remember(surahId) { mutableStateOf<TilawaWordPosition?>(null) }
             val jumpedSkippedWords = remember(surahId) { mutableStateMapOf<String, String>() }
             val vibratedMistakeIds = remember(surahId) { mutableSetOf<String>() }
@@ -1283,6 +1282,8 @@ fun ContinuousReaderScreen(
                 if (!tilawaState.isListening) return@LaunchedEffect
                 val pos = tilawaState.activeWord ?: return@LaunchedEffect
                 if (pos.surah in 1..114 && pos.surah != surahId) {
+                    // Right after auto-advancing, the engine may still report the last word of the previous surah: stay in the new one.
+                    if (autoNextSurah && pos.surah == surahId - 1 && pos.ayah >= repo.getVersesForSurah(pos.surah).size) return@LaunchedEffect
                     if (tilawaState.isFreeMode && tilawaState.trackingState == "locked" && pos.ayah > 0) {
                         val finishedCurrentSurah = lastLockedPos != null &&
                             lastLockedPos!!.ayah >= verses.size &&
@@ -1399,42 +1400,20 @@ fun ContinuousReaderScreen(
                     }
                 }
 
-                // Auto-advance: on the last word or two of a Mushaf page, show the start of the next page at the top.
+                // Auto-advance: on the last word or two of the last ayah of the surah, open the next surah.
                 val curVerse = verses.find { it.verseNumber == pos.ayah }
-                val nextVerse = verses.find { it.verseNumber == pos.ayah + 1 }
-                val pageEndNext = if (autoNextPage && tilawaState.trackingState == "locked" && curVerse != null && nextVerse != null &&
-                    nextVerse.page > curVerse.page && pos.word >= curVerse.words.size - 1) nextVerse.verseNumber else null
-                if (pageEndNext == null) pageJumpedTo = -1
-                if (pageEndNext != null && pageJumpedTo != pageEndNext) {
-                    val nextLineIdx = centeredLines.indexOfFirst { line -> line.tokens.any { it.verse.verseNumber == pageEndNext } }
-                    if (nextLineIdx >= 0) {
-                        pageJumpedTo = pageEndNext
-                        pageAnchored = true
-                        lastVoiceScrolledLine = nextLineIdx
-                        currentReadingVerseNumber = pos.ayah
-                        onSaveReadingPosition(surahId, pos.ayah)
-                        try {
-                            listState.animateScrollToItem(index = headerItemsCount + nextLineIdx, scrollOffset = 0)
-                        } catch (_: Exception) {
-                        }
-                        return@LaunchedEffect
-                    }
+                if (autoNextSurah && !autoAdvanced && tilawaState.trackingState == "locked" && surahId < 114 &&
+                    curVerse != null && pos.ayah == verses.last().verseNumber && pos.word >= curVerse.words.size - 1) {
+                    autoAdvanced = true
+                    onSaveReadingPosition(surahId, pos.ayah)
+                    onNavigateToSurah(surahId + 1, 1)
+                    return@LaunchedEffect
                 }
 
                 if (targetLineIdx >= 0 && targetLineIdx != lastVoiceScrolledLine) {
                     lastVoiceScrolledLine = targetLineIdx
                     currentReadingVerseNumber = pos.ayah
                     onSaveReadingPosition(surahId, pos.ayah)
-                    // Right after a page change the new page stays put while the reader is still in its upper part.
-                    if (pageAnchored) {
-                        val info = listState.layoutInfo
-                        val item = info.visibleItemsInfo.firstOrNull { it.index == headerItemsCount + targetLineIdx }
-                        val h = info.viewportEndOffset - info.viewportStartOffset
-                        if (item != null && item.offset >= info.viewportStartOffset && item.offset + item.size <= info.viewportStartOffset + h * 0.6f) {
-                            return@LaunchedEffect
-                        }
-                        pageAnchored = false
-                    }
                     val desiredTopOffsetPx = -(containerHeightPx * 0.28f).toInt()
                     try {
                         listState.animateScrollToItem(
@@ -2786,8 +2765,8 @@ fun SettingsDialog(
     onVoiceMistakesEnabledChange: (Boolean) -> Unit,
     voiceHighlightOpacity: Float,
     onVoiceHighlightOpacityChange: (Float) -> Unit,
-    autoNextPage: Boolean,
-    onAutoNextPageChange: (Boolean) -> Unit,
+    autoNextSurah: Boolean,
+    onAutoNextSurahChange: (Boolean) -> Unit,
     voiceVibrateEnabled: Boolean,
     onVoiceVibrateEnabledChange: (Boolean) -> Unit,
     voiceVibrateStrength: Float,
@@ -3643,12 +3622,12 @@ fun SettingsDialog(
                                         modifier = Modifier.weight(1f).padding(end = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Text(text = strings.voiceAutoPageTitle, color = PureWhite, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(text = strings.voiceAutoPageDesc, color = SubtleText, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        Text(text = strings.voiceAutoSurahTitle, color = PureWhite, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(text = strings.voiceAutoSurahDesc, color = SubtleText, fontSize = 11.5.sp, lineHeight = 16.sp)
                                     }
                                     Switch(
-                                        checked = autoNextPage,
-                                        onCheckedChange = { onAutoNextPageChange(it) },
+                                        checked = autoNextSurah,
+                                        onCheckedChange = { onAutoNextSurahChange(it) },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldAccent)
                                     )
                                 }
