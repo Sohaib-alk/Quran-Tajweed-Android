@@ -1,0 +1,1 @@
+- In-app update: glowing green arrow when a new version is out, download with progress and install

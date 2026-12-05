@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
         tilawaEngine = TilawaRecitationEngine(applicationContext)
         cloudSync = CloudSync(applicationContext, repo)
         UiPrefs.init(repo)
+        AppUpdater.check(applicationContext)
         UiPrefs.onBackgroundEnabled = { requestNotificationPermissionIfNeeded(); syncKeepAliveService() }
         VoiceKeepAliveService.onStopRequested = { runOnUiThread { tilawaEngine.stopListening() } }
         startBackgroundWatchdog()

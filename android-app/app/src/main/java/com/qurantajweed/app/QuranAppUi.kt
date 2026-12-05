@@ -4,6 +4,12 @@ import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -262,6 +268,39 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
+                }
+
+                // Update available: glowing green arrow (opens the in-app update dialog)
+                val updateState by AppUpdater.state.collectAsState()
+                var showUpdateDialog by remember { mutableStateOf(false) }
+                if (updateState.phase != UpdatePhase.IDLE) {
+                    val glow by rememberInfiniteTransition(label = "updateGlow").animateFloat(
+                        initialValue = 0.35f, targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glowAlpha"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .shadow(10.dp * glow, CircleShape, ambientColor = EmeraldAccent, spotColor = EmeraldAccent)
+                            .clip(CircleShape)
+                            .background(EmeraldAccent.copy(alpha = 0.16f + 0.14f * glow))
+                            .border(1.5.dp, EmeraldAccent.copy(alpha = 0.5f + 0.5f * glow), CircleShape)
+                            .clickable { showUpdateDialog = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val arrowColor = EmeraldAccent
+                        androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+                            val w = size.width; val h = size.height
+                            val sw = 2.6.dp.toPx()
+                            val c = arrowColor
+                            drawLine(c, androidx.compose.ui.geometry.Offset(w / 2, h * 0.12f), androidx.compose.ui.geometry.Offset(w / 2, h * 0.82f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.55f), androidx.compose.ui.geometry.Offset(w / 2, h * 0.86f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.82f, h * 0.55f), androidx.compose.ui.geometry.Offset(w / 2, h * 0.86f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
+                }
+                if (showUpdateDialog && updateState.phase != UpdatePhase.IDLE) {
+                    UpdateDialog(updateState, onDismiss = { showUpdateDialog = false })
                 }
 
                 // Reading History Button
@@ -4158,4 +4197,52 @@ private fun TajweedRuleCard(
             }
         }
     }
+}
+
+
+@Composable
+private fun UpdateDialog(state: UpdateState, onDismiss: () -> Unit) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = { Text(strings.updateTitle, color = PureWhite, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.updateAvailable(state.version ?: ""), color = SubtleText, fontSize = 13.sp, lineHeight = 19.sp)
+                when (state.phase) {
+                    UpdatePhase.DOWNLOADING -> {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { state.progress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = EmeraldAccent,
+                            trackColor = PillBorder
+                        )
+                        Text("${strings.updateDownloading} ${strings.formatNumber((state.progress * 100).toInt())}%", color = EmeraldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    UpdatePhase.READY -> Text(strings.updateReady, color = SubtleText, fontSize = 12.5.sp, lineHeight = 18.sp)
+                    UpdatePhase.FAILED -> Text(strings.updateFailed, color = Color(0xFFF87171), fontSize = 12.5.sp, lineHeight = 18.sp)
+                    else -> {}
+                }
+            }
+        },
+        confirmButton = {
+            when (state.phase) {
+                UpdatePhase.AVAILABLE -> androidx.compose.material3.TextButton(onClick = { AppUpdater.download(context) }) {
+                    Text(strings.updateDownloadBtn, color = EmeraldAccent, fontWeight = FontWeight.Bold)
+                }
+                UpdatePhase.READY -> androidx.compose.material3.TextButton(onClick = { AppUpdater.install(context) }) {
+                    Text(strings.updateInstallBtn, color = EmeraldAccent, fontWeight = FontWeight.Bold)
+                }
+                UpdatePhase.FAILED -> androidx.compose.material3.TextButton(onClick = { AppUpdater.retry(); AppUpdater.download(context) }) {
+                    Text(strings.updateRetryBtn, color = EmeraldAccent, fontWeight = FontWeight.Bold)
+                }
+                else -> {}
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(strings.updateCloseBtn, color = SubtleText) }
+        }
+    )
 }
