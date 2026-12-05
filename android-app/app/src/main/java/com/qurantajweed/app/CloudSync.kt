@@ -280,14 +280,24 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
         _state.value = CloudState(pending = repo.getPendingCount(), autoSync = repo.isAutoSyncEnabled())
     }
 
+    /** True only when the device really has no usable network (so "offline" is never shown while connected). */
+    private fun hasNetwork(): Boolean = try {
+        val cm = appContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } catch (_: Throwable) { true }
+
     private fun describe(t: Throwable): String = when {
-        t is FirebaseFirestoreException && t.code == FirebaseFirestoreException.Code.UNAVAILABLE -> "offline"
         t is FirebaseFirestoreException && t.code == FirebaseFirestoreException.Code.PERMISSION_DENIED -> "permission-denied"
-        t is com.google.firebase.FirebaseNetworkException -> "offline"
-        t is kotlinx.coroutines.TimeoutCancellationException -> "offline"
         t is androidx.credentials.exceptions.NoCredentialException -> "no-google-account"
         t is GetCredentialException -> t.type.substringAfterLast('.').ifEmpty { "sign-in-failed" }
-        t is FirebaseException -> t.message?.take(60) ?: "firebase"
+        !hasNetwork() && (t is FirebaseFirestoreException || t is com.google.firebase.FirebaseNetworkException ||
+            t is kotlinx.coroutines.TimeoutCancellationException) -> "offline"
+        // Connected but the server could not be reached: show the real reason instead of a misleading "offline".
+        t is FirebaseFirestoreException -> t.code.name + (t.message?.let { ": " + it.take(80) } ?: "")
+        t is kotlinx.coroutines.TimeoutCancellationException -> "timeout"
+        t is com.google.firebase.FirebaseNetworkException -> "network: " + (t.message?.take(80) ?: "")
+        t is FirebaseException -> t.message?.take(80) ?: "firebase"
         else -> t.javaClass.simpleName
     }
 }

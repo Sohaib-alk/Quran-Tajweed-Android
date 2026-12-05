@@ -1,0 +1,1 @@
+- Cloud sync no longer says "offline" while you are connected; it shows the real error instead

@@ -13,14 +13,14 @@ RepoType: git
 Repo: https://github.com/ksa402/Quran-Tajweed-Android.git
 
 Builds:
-  - versionName: '2.10.7'
-    versionCode: 33
-    commit: v2.10.7
+  - versionName: '2.10.8'
+    versionCode: 34
+    commit: v2.10.8
     subdir: android-app/app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '2.10.7'
-CurrentVersionCode: 33
+CurrentVersion: '2.10.8'
+CurrentVersionCode: 34
