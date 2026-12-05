@@ -5,7 +5,7 @@
 > **100% Offline • On-Device AI Voice Tracking (Tilawa v2 Full) • FOSS (MIT) • Material 3 • 604 Madinah Mushaf Fonts • Arabic & English (RTL / LTR)**
 
 - **Package ID:** `com.qurantajweed.app`
-- **Version:** `2.10.8`
+- **Version:** `2.10.9`
 - **Min SDK:** Android 8.0 (API 26) • **Target SDK:** Android 16 (API 36)
 - **License:** [MIT](./LICENSE)
 - **🌐 نسخة الويب (جرّب التطبيق مباشرة من المتصفح) / Live Web Version:** **[ksa402.github.io/Quran-Tajweed-Web](https://ksa402.github.io/Quran-Tajweed-Web/)** ([المستودع / Source Repo](https://github.com/ksa402/Quran-Tajweed-Web))
@@ -38,13 +38,14 @@
 - **4 سمات مريحة للعين:** أسود عميق (OLED)، داكن كحلي (Dark)، ورق دافئ (Sepia)، وأبيض نهاري (Light).
 - **دعم كامل للغتين العربية والإنجليزية:** يتبع لغة الجهاز تلقائياً مع إمكانية التغيير اليدوي من الإعدادات ودعم كامل للاتجاهين (RTL / LTR).
 - **أدوات قراءة متقدمة:** نزول تلقائي بالسرعة أو بالصوت، تكبير وتصغير الخط، إشارات مرجعية، تذكير بسورة الكهف يوم الجمعة، وبحث سريع باسم السورة أو رقم الصفحة أو نص الآية (يدعم البحث مثل `2:255`).
-- **إبقاء الشاشة مضاءة:** تبقى الشاشة مضاءة تلقائياً أثناء التلاوة.
+- **إبقاء الشاشة مضاءة:** تبقى الشاشة مضاءة تلقائياً أثناء فتح التطبيق.
+- **المتابعة في الخلفية (اختيارية):** يكمل التطبيق متابعة قراءتك لو انتقلت لتطبيق آخر، ويتوقف تلقائياً بعد سكوت طويل. **الأرقام الإنجليزية** خيار في الإعدادات.
 - **حساب جوجل ومزامنة سحابية (اختيارية):** مزامنة آخر موضع والعلامات وسجل القراءة بين الجوال والويب (التفاصيل بالأسفل).
 
 ### التحميل والتثبيت / تجربة نسخة الويب
 - **تجربة التطبيق مباشرة عبر المتصفح (نسخة الويب الكاملة):** يمكنك استخدام وتجربة التطبيق بكامل مميزاته (بما فيها التتبع بالصوت عبر الذكاء الاصطناعي المحلي) مباشرة على موقع الويب: **[https://ksa402.github.io/Quran-Tajweed-Web/](https://ksa402.github.io/Quran-Tajweed-Web/)** (الكود المصدري: **[Quran-Tajweed-Web](https://github.com/ksa402/Quran-Tajweed-Web)**).
 - يمكنك تحميل ملف تطبيق الأندرويد من صفحة [الإصدارات (**Releases**)](../../releases/latest) أو إضافته في متاجر التطبيقات مفتوحة المصدر (مثل Obtainium / Neo Store / Orion):
-- آخر إصدار: **[صفحة الإصدارات (Releases)](../../releases/latest)** (`v2.10.8` • مضغوط ومحسن بـ R8). يوجد ملفان: `arm64-v8a` لمعظم الجوالات الحديثة، و`armeabi-v7a` للأجهزة القديمة 32 بت.
+- آخر إصدار: **[صفحة الإصدارات (Releases)](../../releases/latest)** (`v2.10.9` • مضغوط ومحسن بـ R8). يوجد ملفان: `arm64-v8a` لمعظم الجوالات الحديثة، و`armeabi-v7a` للأجهزة القديمة 32 بت.
 
 ### البناء من المصدر
 يتطلب JDK 17 أو أحدث وAndroid SDK 36.
@@ -72,13 +73,14 @@ An open-source, **100% offline** Android application (**Quran Tajweed**) for rea
 - **4 Eye-Comfort Themes:** Pure OLED Black, Dark Slate, Warm Sepia Paper, and Daylight White.
 - **Full Bilingual UI (Arabic & English):** Automatically adapts to your device's default language (RTL for Arabic, LTR for English) with manual language switching in Settings.
 - **Smart Reader Tools:** Voice-driven or variable-speed auto-scroll, customizable font size, bookmarks, Friday Surah Al-Kahf reminder, quick Surah/Ayah jump modal, and fast search by Surah name (Arabic/English), page number, or verse key (e.g., `2:255`).
-- **Always-On Screen:** Keeps the display awake automatically while reading.
+- **Always-On Screen:** Keeps the display awake automatically while the app is open.
+- **Background following (optional):** keeps following your recitation when you switch apps and stops by itself after a long silence. **Western digits** option in Settings.
 - **Google account & optional cloud sync:** keeps your last position, bookmarks and reading history in sync between phone and web (details below).
 
 ### Download & Install / Try the Web Version
 - **Try directly in your browser (Full Web Edition):** You can try and use the full web version (including on-device AI voice recitation tracking) right here: **[https://ksa402.github.io/Quran-Tajweed-Web/](https://ksa402.github.io/Quran-Tajweed-Web/)** (Source repo: **[Quran-Tajweed-Web](https://github.com/ksa402/Quran-Tajweed-Web)**).
 - Download the Android APK directly from the **[Releases](../../releases/latest)** tab or add this repository URL to **Obtainium / Neo Store / Orion**:
-- Latest APK: **[Releases](../../releases/latest)** (`v2.10.8` • R8-shrunk release build). Two files: `arm64-v8a` for most modern phones, `armeabi-v7a` for old 32-bit devices.
+- Latest APK: **[Releases](../../releases/latest)** (`v2.10.9` • R8-shrunk release build). Two files: `arm64-v8a` for most modern phones, `armeabi-v7a` for old 32-bit devices.
 
 ### Build from Source
 Requires JDK 17 or newer and Android SDK 36.

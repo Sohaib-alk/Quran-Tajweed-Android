@@ -776,15 +776,6 @@ private fun SurahCardRow(
                         )
                     }
 
-                    Text(
-                        text = strings.versesAndPageMeta(surah.versesCount, surah.startPage) +
-                            if (surah.startPage != surah.endPage) " - ${strings.formatNumber(surah.endPage)}" else "",
-                        color = SubtleText,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
                 }
             }
         }
@@ -2653,7 +2644,7 @@ private fun CloudAccountSection(
             statusText = when (cloud.error) {
                 "offline" -> strings.cloudErrorOffline
                 "no-google-account" -> strings.cloudErrorNoAccount
-                else -> strings.cloudErrorGeneric(cloud.error.orEmpty())
+                else -> strings.cloudErrorGeneric("")
             }
         }
         cloud.status == CloudStatus.SYNCED && timeText != null -> statusText = strings.cloudSyncedAt(timeText)
@@ -2712,7 +2703,7 @@ private fun CloudAccountSection(
                         .clip(pillShape)
                         .background(EmeraldAccent.copy(alpha = 0.18f))
                         .border(1.dp, EmeraldAccent, pillShape)
-                        .clickable(enabled = !busy) { cloudSync.syncNow(force = true) }
+                        .clickable(enabled = !busy) { cloudSync.syncNow(force = true, manual = true) }
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2992,6 +2983,24 @@ fun SettingsDialog(
                                         }
                                     }
                                 }
+                                if (strings.isArabic) {
+                                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(text = strings.westernDigitsTitle, color = PureWhite, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(text = strings.westernDigitsDesc, color = SubtleText, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        }
+                                        Switch(
+                                            checked = UiPrefs.westernDigits,
+                                            onCheckedChange = { UiPrefs.updateWesternDigits(it) },
+                                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldAccent)
+                                        )
+                                    }
+                                }
                             }
 
                         SettingsGroupTitle(strings.settingsGroupReading)
@@ -3206,7 +3215,7 @@ fun SettingsDialog(
                                             Text(text = "−", color = PureWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                         }
 
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides appDir) {
                                             Slider(
                                                 value = fontSizeSp,
                                                 onValueChange = { onFontSizeChange(it) },
@@ -3277,7 +3286,7 @@ fun SettingsDialog(
                                             Text(text = "−", color = PureWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                         }
 
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides appDir) {
                                             Slider(
                                                 value = autoScrollSpeed,
                                                 onValueChange = { onAutoScrollSpeedChange((kotlin.math.round(it * 4f)) / 4f) },
@@ -3568,7 +3577,7 @@ fun SettingsDialog(
                                         )
                                     }
 
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides appDir) {
                                         Slider(
                                             value = voiceHighlightOpacity,
                                             onValueChange = { onVoiceHighlightOpacityChange(it.coerceIn(0.15f, 1.0f)) },
@@ -3640,6 +3649,25 @@ fun SettingsDialog(
 
                                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
 
+                                // Keep following in the background
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(text = strings.bgTrackingTitle, color = PureWhite, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(text = strings.bgTrackingDesc, color = SubtleText, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                    }
+                                    Switch(
+                                        checked = UiPrefs.backgroundTracking,
+                                        onCheckedChange = { UiPrefs.updateBackgroundTracking(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldAccent)
+                                    )
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(CardBorder))
+
                                 // 5. Vibration on Mistake/Skip Toggle + Strength Slider
                                 val canToggleVibrate = tilawaState.isModelDownloaded && voiceFollowEnabled && voiceMistakesEnabled
                                 Row(
@@ -3699,7 +3727,7 @@ fun SettingsDialog(
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides appDir) {
                                             Slider(
                                                 value = voiceVibrateStrength,
                                                 onValueChange = { onVoiceVibrateStrengthChange(it.coerceIn(0.15f, 1.0f)) },
@@ -3785,39 +3813,6 @@ fun SettingsDialog(
                             }
 
                         SettingsGroupTitle(strings.settingsGroupAbout)
-
-                            // --- SECTION 4: KEEP SCREEN ON ---
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(sectionCardShape)
-                                    .background(EmeraldAccent.copy(alpha = 0.08f))
-                                    .border(1.dp, EmeraldAccent.copy(alpha = 0.25f), sectionCardShape)
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(text = "💡", fontSize = 17.sp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.keepScreenOnTitle,
-                                        color = PureWhite,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = strings.keepScreenOnDesc,
-                                        color = SubtleText,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                                Text(
-                                    text = strings.enabledBadge,
-                                    color = EmeraldAccent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
 
                             // --- SECTION 4.5: PRIVACY & POLICIES (Unobtrusive, Google Play compliant) ---
                             Column(

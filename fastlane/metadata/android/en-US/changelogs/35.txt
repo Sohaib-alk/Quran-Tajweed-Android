@@ -1,0 +1,4 @@
+- Optional background following of your recitation
+- Western digits option for the Arabic interface
+- Sliders follow the language direction
+- No more technical error codes in the interface; simpler Home list and Settings

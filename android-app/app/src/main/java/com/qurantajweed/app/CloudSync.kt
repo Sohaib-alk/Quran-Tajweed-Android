@@ -158,7 +158,7 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
      * Delta sync: pulls only what changed in the cloud since the last sync, merges it, then pushes only what changed here.
      * Calls never overlap; a manual "Sync now" always runs.
      */
-    fun syncNow(force: Boolean = true) {
+    fun syncNow(force: Boolean = true, manual: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastSyncStartMs < MIN_SYNC_GAP_MS) return
         pushJob?.cancel()
@@ -172,7 +172,8 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
                     _state.update { it.copy(status = CloudStatus.SYNCED, lastSyncAtMs = System.currentTimeMillis(), error = null, pending = repo.getPendingCount()) }
                 } catch (t: Throwable) {
                     Log.w(TAG, "Sync failed", t)
-                    _state.update { it.copy(status = CloudStatus.ERROR, error = describe(t), pending = repo.getPendingCount()) }
+                    // Only a sync the user asked for shows a (friendly) message; automatic retries fail silently.
+                    _state.update { it.copy(status = CloudStatus.ERROR, error = if (manual) describe(t) else null, pending = repo.getPendingCount()) }
                 }
             }
         }
@@ -259,7 +260,7 @@ class CloudSync(private val appContext: Context, private val repo: QuranReposito
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 val authResult = auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).awaitTask()
                 applyUser(authResult.user, CloudStatus.SYNCING)
-                syncNow(force = true)
+                syncNow(force = true, manual = true)
             } catch (c: GetCredentialCancellationException) {
                 _state.update { it.copy(status = CloudStatus.SIGNED_OUT, error = null) }
             } catch (t: Throwable) {

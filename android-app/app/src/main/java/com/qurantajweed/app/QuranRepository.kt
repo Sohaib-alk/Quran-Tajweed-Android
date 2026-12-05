@@ -399,6 +399,14 @@ class QuranRepository(private val context: Context) {
     fun isAutoNextSurahEnabled(): Boolean = prefs.getBoolean("voice_auto_next_surah", true)
     fun saveAutoNextSurahEnabled(enabled: Boolean) { prefs.edit().putBoolean("voice_auto_next_surah", enabled).apply() }
 
+    /** Show 0-9 digits even in the Arabic interface (off by default). */
+    fun isWesternDigits(): Boolean = prefs.getBoolean("western_digits", false)
+    fun saveWesternDigits(enabled: Boolean) { prefs.edit().putBoolean("western_digits", enabled).apply() }
+
+    /** Keep the voice tracker following the recitation when the app is in the background (off by default). */
+    fun isBackgroundTracking(): Boolean = prefs.getBoolean("voice_background_tracking", false)
+    fun saveBackgroundTracking(enabled: Boolean) { prefs.edit().putBoolean("voice_background_tracking", enabled).apply() }
+
     fun isVoiceMistakesEnabled(): Boolean {
         return prefs.getBoolean("voice_mistakes_enabled", false)
     }
@@ -988,6 +996,7 @@ class QuranRepository(private val context: Context) {
 
         fun toArabicDigits(num: Int): String {
             val s = num.toString()
+            if (UiPrefs.westernDigits) return s
             val sb = StringBuilder(s.length)
             for (c in s) {
                 if (c in '0'..'9') {
