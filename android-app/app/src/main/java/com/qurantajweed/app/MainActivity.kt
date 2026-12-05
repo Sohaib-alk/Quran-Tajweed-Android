@@ -126,23 +126,43 @@ class MainActivity : ComponentActivity() {
     private var lastProgressMs = System.currentTimeMillis()
     private var lastTrackedWord: TilawaWordPosition? = null
 
-    /** While in the background with the tracker on: stop it (and its notification) after a long silence or when it ends. */
+    private var keepAliveRunning = false
+
+    /**
+     * The keep-alive foreground service is started while the app is still on screen (Android does not allow starting a
+     * microphone service from the background), as soon as the tracker listens with the option on; it is stopped when
+     * either ends.
+     */
+    private fun syncKeepAliveService() {
+        val want = UiPrefs.backgroundTracking && tilawaEngine.state.value.isListening
+        if (want && !keepAliveRunning) {
+            val lang = AppLanguage.fromCode(repo.getAppLanguage())
+            val st = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
+            VoiceKeepAliveService.start(this, st.bgNotifTitle, st.bgNotifText, st.bgNotifStop)
+            keepAliveRunning = true
+        } else if (!want && keepAliveRunning) {
+            VoiceKeepAliveService.stop(this)
+            keepAliveRunning = false
+        }
+    }
+
+    /** Tracks word progress; in the background, stops the tracker after a long silence. */
     private fun startBackgroundWatchdog() {
         lifecycleScope.launch {
             tilawaEngine.state.collect { st ->
                 if (st.activeWord != lastTrackedWord) { lastTrackedWord = st.activeWord; lastProgressMs = System.currentTimeMillis() }
-                if (inBackground && !st.isListening && !st.isInitializing) VoiceKeepAliveService.stop(this@MainActivity)
+                syncKeepAliveService()
             }
         }
         lifecycleScope.launch {
             while (true) {
-                kotlinx.coroutines.delay(15_000L)
+                kotlinx.coroutines.delay(10_000L)
                 if (inBackground && tilawaEngine.state.value.isListening &&
                     System.currentTimeMillis() - lastProgressMs > BACKGROUND_SILENCE_LIMIT_MS
                 ) {
                     tilawaEngine.stopListening()
-                    VoiceKeepAliveService.stop(this@MainActivity)
                 }
+                syncKeepAliveService()
             }
         }
     }
@@ -212,7 +232,7 @@ class MainActivity : ComponentActivity() {
         tilawaEngine = TilawaRecitationEngine(applicationContext)
         cloudSync = CloudSync(applicationContext, repo)
         UiPrefs.init(repo)
-        UiPrefs.onBackgroundEnabled = { requestNotificationPermissionIfNeeded() }
+        UiPrefs.onBackgroundEnabled = { requestNotificationPermissionIfNeeded(); syncKeepAliveService() }
         VoiceKeepAliveService.onStopRequested = { runOnUiThread { tilawaEngine.stopListening() } }
         startBackgroundWatchdog()
         repo.addRemoteAppliedListener { runOnUiThread { remoteDataVersion++ } }
@@ -645,7 +665,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         inBackground = false
         lastProgressMs = System.currentTimeMillis()
-        VoiceKeepAliveService.stop(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.keepScreenOn = true
         applyFullScreen()
@@ -677,9 +696,6 @@ class MainActivity : ComponentActivity() {
                 // Keep following the recitation in the background (stops by itself after a long silence).
                 inBackground = true
                 lastProgressMs = System.currentTimeMillis()
-                val lang = AppLanguage.fromCode(repo.getAppLanguage())
-                val st = if (resolveIsArabic(lang)) ArabicStrings else EnglishStrings
-                VoiceKeepAliveService.start(this, st.bgNotifTitle, st.bgNotifText, st.bgNotifStop)
             } else {
                 tilawaEngine.stopListening()
             }

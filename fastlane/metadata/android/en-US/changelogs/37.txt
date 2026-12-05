@@ -1,0 +1,1 @@
+- Fix: background following now keeps running and shows its notification

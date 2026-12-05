@@ -62,10 +62,16 @@ class VoiceKeepAliveService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, n)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, n)
+            }
+        } catch (t: Throwable) {
+            // Never crash the app because the system refused the service.
+            android.util.Log.w("VoiceKeepAlive", "startForeground refused", t)
+            stopSelf()
         }
         return START_NOT_STICKY
     }
